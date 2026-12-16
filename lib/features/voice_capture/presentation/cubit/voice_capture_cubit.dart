@@ -43,6 +43,11 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
 
   static const _area = 'Voice';
 
+  /// Longest wait for the recogniser to say it is listening. The native
+  /// side has its own 3 s watchdog and fallback; this is the last guard.
+  static const startTimeout = Duration(seconds: 10);
+  Timer? _startGuard;
+
   String get _elapsed {
     final ms = _now().difference(_sessionStart).inMilliseconds;
     return '${(ms / 1000).toStringAsFixed(1)}s';
@@ -85,7 +90,32 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
       Log.d(_area, 'Cancelled while asking for permission');
       return;
     }
-    await _speech.start();
+    _startGuard?.cancel();
+    _startGuard = Timer(startTimeout, _onStartTimeout);
+    try {
+      await _speech.start();
+    } catch (e) {
+      _startGuard?.cancel();
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          status: VoiceCaptureStatus.error,
+          errorCode: SpeechErrorCode.notAvailable,
+        ),
+      );
+    }
+  }
+
+  void _onStartTimeout() {
+    if (isClosed || state.status != VoiceCaptureStatus.preparing) return;
+    Log.e(_area, 'Recogniser did not start within ${startTimeout.inSeconds}s');
+    _speech.cancel();
+    emit(
+      state.copyWith(
+        status: VoiceCaptureStatus.error,
+        errorCode: SpeechErrorCode.notAvailable,
+      ),
+    );
   }
 
   Future<void> stop() async {
@@ -141,6 +171,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
 
     switch (event) {
       case SpeechStarted(:final onDevice):
+        _startGuard?.cancel();
         Log.s(
           _area,
           'Listening (${onDevice ? 'on device' : 'system recogniser, may use network'})',
@@ -256,6 +287,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
   }
 
   void _resetSession() {
+    _startGuard?.cancel();
     _stopTicker();
     _segments.clear();
     _partial = '';
@@ -273,6 +305,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
 
   @override
   Future<void> close() async {
+    _startGuard?.cancel();
     _stopTicker();
     await _sub.cancel();
     if (state.isRecording || state.status == VoiceCaptureStatus.finishing) {

@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tiq/core/speech/endpointer.dart';
 import 'package:tiq/core/speech/speech_service.dart';
@@ -17,6 +18,41 @@ void main() {
   tearDown(() => cubit.close());
 
   Future<void> flush() => Future<void>.delayed(Duration.zero);
+
+  group('start watchdog', () {
+    test('shows an error when the recogniser never starts', () {
+      fakeAsync((async) {
+        final c = VoiceCaptureCubit(speech);
+        c.start();
+        async.flushMicrotasks();
+        expect(c.state.status, VoiceCaptureStatus.preparing);
+
+        async.elapse(VoiceCaptureCubit.startTimeout);
+        expect(c.state.status, VoiceCaptureStatus.error);
+        expect(c.state.errorCode, SpeechErrorCode.notAvailable);
+        expect(speech.calls, ['start', 'cancel']);
+        c.close();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('does nothing once the recogniser has started', () {
+      fakeAsync((async) {
+        final c = VoiceCaptureCubit(speech);
+        c.start();
+        async.flushMicrotasks();
+        speech.emit(SpeechStarted(onDevice: false));
+        async.flushMicrotasks();
+
+        async.elapse(VoiceCaptureCubit.startTimeout);
+        expect(c.state.status, isNot(VoiceCaptureStatus.error));
+        expect(speech.calls, isNot(contains('cancel')));
+        c.cancel();
+        c.close();
+        async.flushMicrotasks();
+      });
+    });
+  });
 
   test('streams partial text, then formats the final text', () async {
     await cubit.start();
