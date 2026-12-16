@@ -6,6 +6,7 @@ import '../../../brand/tiq_brand.dart';
 import '../../../core/speech/speech_service.dart';
 import 'cubit/voice_capture_cubit.dart';
 import 'cubit/voice_capture_state.dart';
+import 'widgets/understood_panel.dart';
 
 /// Opens the voice capture sheet and starts listening at once.
 /// Returns the saved text, or null when the user closes the sheet.
@@ -203,18 +204,37 @@ class _Body extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (state.status) {
       case VoiceCaptureStatus.result:
-        return TextField(
-          controller: editor,
-          onChanged: onEdited,
-          maxLines: null,
-          style: _big,
-          cursorColor: TiqColors.red,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            isCollapsed: true,
-            helperText: 'Tap the text to edit it.',
-            helperStyle: TextStyle(color: TiqColors.muted),
+        // Text and understanding can be long: scroll inside the sheet.
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: editor,
+                  onChanged: onEdited,
+                  maxLines: null,
+                  style: _big,
+                  cursorColor: TiqColors.red,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    isCollapsed: true,
+                    helperText: 'Tap the text to edit it.',
+                    helperStyle: TextStyle(color: TiqColors.muted),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // Re-parses as the user edits, so corrections show at once.
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: editor,
+                  builder: (_, value, _) => UnderstoodPanel(text: value.text),
+                ),
+              ],
+            ),
           ),
         );
       case VoiceCaptureStatus.permissionDenied:
