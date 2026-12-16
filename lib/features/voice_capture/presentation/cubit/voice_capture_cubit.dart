@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/logging/log.dart';
 import '../../../../core/speech/endpointer.dart';
 import '../../../../core/speech/speech_service.dart';
 import '../../../../core/speech/transcript_formatter.dart';
@@ -38,6 +39,15 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
   String _partial = '';
 
   DateTime _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _sessionStart = DateTime.fromMillisecondsSinceEpoch(0);
+
+  static const _area = 'Voice';
+
+  String get _elapsed {
+    final ms = _now().difference(_sessionStart).inMilliseconds;
+    return '${(ms / 1000).toStringAsFixed(1)}s';
+  }
+
   Timer? _ticker;
 
   /// Mic button: starts when idle, stops when recording.
@@ -49,15 +59,19 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
 
   Future<void> start() async {
     _resetSession();
+    _sessionStart = _now();
+    Log.i(_area, 'Capture started');
     emit(const VoiceCaptureState(status: VoiceCaptureStatus.preparing));
 
     var permission = await _speech.checkPermission();
     if (permission == SpeechPermission.notDetermined ||
         permission == SpeechPermission.denied) {
+      Log.i(_area, 'Asking for microphone permission (was ${permission.name})');
       permission = await _speech.requestPermission();
     }
     if (isClosed) return;
     if (permission != SpeechPermission.granted) {
+      Log.w(_area, 'Permission not granted: ${permission.name}');
       emit(
         VoiceCaptureState(
           status: VoiceCaptureStatus.permissionDenied,
@@ -67,7 +81,10 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
       return;
     }
     // The user may have cancelled while the prompt was open.
-    if (state.status != VoiceCaptureStatus.preparing) return;
+    if (state.status != VoiceCaptureStatus.preparing) {
+      Log.d(_area, 'Cancelled while asking for permission');
+      return;
+    }
     await _speech.start();
   }
 
@@ -77,6 +94,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
       return;
     }
     if (state.status != VoiceCaptureStatus.listening) return;
+    Log.i(_area, 'Stopping after $_elapsed, waiting for final text');
     _stopTicker();
     emit(
       state.copyWith(
@@ -89,6 +107,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
   }
 
   Future<void> cancel() async {
+    Log.d(_area, 'Cancelled');
     _resetSession();
     await _speech.cancel();
     if (!isClosed) emit(const VoiceCaptureState());
@@ -113,10 +132,19 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
         s.status == VoiceCaptureStatus.preparing ||
         s.status == VoiceCaptureStatus.listening ||
         s.status == VoiceCaptureStatus.finishing;
-    if (!active) return; // Late events from a cancelled session.
+    if (!active) {
+      if (event is! SpeechLevel) {
+        Log.d(_area, 'Ignored late ${event.runtimeType}');
+      }
+      return; // Late events from a cancelled session.
+    }
 
     switch (event) {
       case SpeechStarted(:final onDevice):
+        Log.s(
+          _area,
+          'Listening (${onDevice ? 'on device' : 'system recogniser, may use network'})',
+        );
         _lastActivity = _now();
         _startTicker();
         emit(
@@ -127,18 +155,31 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
         if (level >= _endpointer.voiceLevel) _lastActivity = _now();
         emit(s.copyWith(level: level));
       case SpeechPartial(:final text):
+        Log.d(_area, 'partial: "$text"');
         _partial = text;
         _lastActivity = _now();
         emit(s.copyWith(liveText: _liveText, pauseProgress: 0));
       case SpeechSegment(:final text):
+        Log.i(_area, 'Segment ${_segments.length + 1} after pause: "$text"');
         _segments.add(text);
         _partial = '';
         _lastActivity = _now();
         emit(s.copyWith(liveText: _liveText, pauseProgress: 0));
-      case SpeechFinal(:final text):
+      case SpeechFinal(:final text, :final confidence):
+        Log.d(
+          _area,
+          'final: "$text"${confidence == null ? '' : ' (confidence ${confidence.toStringAsFixed(2)})'}',
+        );
         _partial = text;
         _finish();
-      case SpeechFailure(:final code):
+      case SpeechFailure(:final code, :final message):
+        final soft =
+            code == SpeechErrorCode.noMatch ||
+            code == SpeechErrorCode.speechTimeout;
+        (soft ? Log.w : Log.e)(
+          _area,
+          'Recognition failed after $_elapsed: ${code.name} ($message)',
+        );
         _stopTicker();
         emit(
           s.copyWith(
@@ -149,6 +190,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
         );
       case SpeechEnded():
         // Ended with no final and no failure: keep what we heard, if anything.
+        Log.d(_area, 'Session ended without a final result');
         _finish();
     }
   }
@@ -160,6 +202,16 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
     final silence = _now().difference(_lastActivity);
     final needed = _endpointer.requiredSilence(_liveText);
     if (silence >= needed) {
+      Log.i(
+        _area,
+        'Auto-stop: ${silence.inMilliseconds} ms silence '
+        '(needed ${needed.inMilliseconds} ms for '
+        '${_liveText.trim().isEmpty
+            ? 'no speech'
+            : SentenceShape.looksIncomplete(_liveText)
+            ? 'an unfinished sentence'
+            : 'a finished sentence'})',
+      );
       stop();
       return;
     }
@@ -174,6 +226,7 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
     _stopTicker();
     final text = TranscriptFormatter.format(_liveText);
     if (text.isEmpty) {
+      Log.w(_area, 'Nothing recognised after $_elapsed');
       emit(
         state.copyWith(
           status: VoiceCaptureStatus.error,
@@ -184,6 +237,13 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
       );
       return;
     }
+    if (_segments.isNotEmpty) {
+      Log.d(
+        _area,
+        'Joined ${_segments.length + (_partial.isEmpty ? 0 : 1)} segments: "$_liveText"',
+      );
+    }
+    Log.s(_area, 'Heard in $_elapsed: "$text"');
     emit(
       state.copyWith(
         status: VoiceCaptureStatus.result,

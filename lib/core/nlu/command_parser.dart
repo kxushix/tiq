@@ -1,4 +1,6 @@
+import '../logging/log.dart';
 import 'command.dart';
+import 'command_describer.dart';
 import 'normalizer.dart';
 import 'time_parser.dart';
 import 'vocabulary.dart';
@@ -27,21 +29,70 @@ enum Intent {
 class CommandParser {
   const CommandParser();
 
-  List<ParsedCommand> parse(String text, {required DateTime now}) {
+  ///
+  /// With [log], each step is written to the tiQ log. The live preview
+  /// re-parses on every key press, so it passes `log: false`.
+  List<ParsedCommand> parse(
+    String text, {
+    required DateTime now,
+    bool log = false,
+  }) {
+    final sw = Stopwatch()..start();
+    if (log) Log.i(_area, 'Parsing "$text"');
     final results = <ParsedCommand>[];
     for (final sentence in _sentences(text)) {
       final normalized = Normalizer.normalize(sentence);
       if (normalized.isEmpty) continue;
+      if (log) Log.d(_area, 'normalized: "$normalized"');
       final cased = _capitalisedWords(sentence);
       for (final part in _splitRequests(normalized)) {
         final intent = classify(part);
         final parts = intent == Intent.taskCreate ? _splitTasks(part) : [part];
         for (final p in parts) {
-          results.add(_restoreCase(_build(intent, p, now), cased));
+          final parsed = _restoreCase(_build(intent, p, now), cased);
+          if (log) _logResult(intent, p, parsed, now);
+          results.add(parsed);
         }
       }
     }
+    if (log) {
+      final questions = results.where((r) => r.needsClarification).length;
+      final summary =
+          '${results.length - questions} command(s), $questions question(s) in ${sw.elapsedMicroseconds / 1000} ms';
+      if (results.isEmpty) {
+        Log.w(
+          _area,
+          'Nothing understood in ${sw.elapsedMicroseconds / 1000} ms',
+        );
+      } else if (questions > 0) {
+        Log.w(_area, summary);
+      } else {
+        Log.s(_area, summary);
+      }
+    }
     return results;
+  }
+
+  static const _area = 'Parser';
+
+  static void _logResult(
+    Intent intent,
+    String part,
+    ParsedCommand p,
+    DateTime now,
+  ) {
+    final command = p.command;
+    if (command == null) {
+      Log.w(_area, '${intent.name} ← "$part" → asks: ${p.question}');
+    } else {
+      Log.s(
+        _area,
+        '${intent.name} ← "$part" → ${CommandDescriber.describe(command, now)}',
+      );
+    }
+    for (final a in p.assumptions) {
+      Log.d(_area, '  assumed: $a');
+    }
   }
 
   // ---- Casing -----------------------------------------------------------------

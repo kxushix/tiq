@@ -1,13 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'brand/tiq_brand.dart';
+import 'core/logging/log.dart';
+import 'core/logging/tiq_bloc_observer.dart';
 import 'core/speech/speech_service.dart';
 import 'screens/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  _setUpLogging();
+  Log.i(
+    'App',
+    'Starting tiQ (${kReleaseMode
+        ? 'release'
+        : kProfileMode
+        ? 'profile'
+        : 'debug'})',
+  );
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -18,6 +30,19 @@ void main() {
     ),
   );
   runApp(const TiqApp());
+}
+
+/// Every error ends up in the log, with its stack.
+void _setUpLogging() {
+  Bloc.observer = const TiqBlocObserver();
+  FlutterError.onError = (details) {
+    Log.e('Flutter', details.exceptionAsString(), null, details.stack);
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    Log.e('Async', 'Uncaught error', error, stack);
+    return true;
+  };
 }
 
 class TiqApp extends StatelessWidget {

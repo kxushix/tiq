@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../brand/tiq_brand.dart';
+import '../../../core/logging/log.dart';
+import '../../../core/nlu/command_parser.dart';
 import '../../../core/speech/speech_service.dart';
 import 'cubit/voice_capture_cubit.dart';
 import 'cubit/voice_capture_state.dart';
@@ -50,6 +52,12 @@ class _VoiceCaptureViewState extends State<VoiceCaptureView> {
       case VoiceCaptureStatus.result:
         HapticFeedback.lightImpact();
         _editor.text = s.resultText;
+        // Logs what tiQ understood once; the live preview does not log.
+        const CommandParser().parse(
+          s.resultText,
+          now: DateTime.now(),
+          log: true,
+        );
       case VoiceCaptureStatus.error:
         HapticFeedback.heavyImpact();
       default:
@@ -59,7 +67,13 @@ class _VoiceCaptureViewState extends State<VoiceCaptureView> {
 
   void _save() {
     final text = _editor.text.trim();
-    if (text.isNotEmpty) Navigator.of(context).pop(text);
+    if (text.isEmpty) return;
+    if (text != context.read<VoiceCaptureCubit>().state.resultText.trim()) {
+      Log.i('Voice', 'Saved with edits: "$text"');
+    } else {
+      Log.s('Voice', 'Saved');
+    }
+    Navigator.of(context).pop(text);
   }
 
   @override

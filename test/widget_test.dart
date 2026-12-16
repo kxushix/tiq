@@ -62,10 +62,7 @@ void main() {
 
     // The understanding shows under the text and follows edits.
     expect(find.text('TIQ UNDERSTOOD'), findsOneWidget);
-    expect(
-      find.textContaining('Reminder · Call rahul ·'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Reminder · Call rahul ·'), findsOneWidget);
 
     await tester.enterText(
       find.byType(TextField),

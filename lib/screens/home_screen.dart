@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand/tiq_brand.dart';
 import '../features/voice_capture/presentation/voice_capture_sheet.dart';
+import '../core/logging/log.dart';
 
 /// A thought captured by voice.
 ///
@@ -25,9 +26,14 @@ class _HomeScreenState extends State<HomeScreen> {
   final _items = <CapturedThought>[];
 
   Future<void> _capture() async {
+    Log.d('Home', 'Mic tapped, opening voice sheet');
     final text = await showVoiceCaptureSheet(context);
-    if (text == null || !mounted) return;
+    if (text == null || !mounted) {
+      Log.d('Home', 'Voice sheet closed without saving');
+      return;
+    }
     setState(() => _items.insert(0, CapturedThought(text, DateTime.now())));
+    Log.s('Home', 'Added to queue (${_items.length} item(s))');
   }
 
   @override
