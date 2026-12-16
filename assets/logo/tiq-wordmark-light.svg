@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-54 -24 664 404" width="664" height="404">
+  <title>tiQ</title>
+  <rect x="-54" y="-24" width="664" height="404" fill="#FFFFFF"/>
+  <g stroke="#0B0B0C">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="44">
+    <path d="M60 62 V226 A52 52 0 0 0 112 278 H132"/>
+    <path d="M18 142 H128"/>
+    <path d="M210 142 V278"/>
+    <circle cx="410" cy="170" r="108"/>
+    <path d="M487 247 L546 306"/>
+  </g>
+  </g>
+  <circle cx="210" cy="66" r="27" fill="#E5202E"/>
+</svg>
