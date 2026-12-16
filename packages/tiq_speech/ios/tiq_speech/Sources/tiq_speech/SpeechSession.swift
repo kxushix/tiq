@@ -1,18 +1,24 @@
 import AVFoundation
 import Speech
 
-/// One tap-to-talk session: AVAudioEngine microphone → SFSpeechRecognizer.
+/// One tap-to-talk session: AVAudioEngine microphone → SFSpeechRecognizer,
+/// that survives pauses.
 ///
-/// Emits, in order: SpeechStarted, SpeechLevel/SpeechPartial (many),
-/// then exactly one of SpeechFinal or SpeechFailure, then SpeechEnded.
+/// The microphone stays open until [stop], [cancel] or the max duration.
+/// The Dart side decides when the user is done (pause length depends on
+/// whether the sentence sounds finished).
 ///
-/// iOS does not stop on silence by itself, so this class does: it stops
-/// after a pause once the user has spoken, or if nothing is said at all.
+/// Two iOS behaviours are handled here:
+/// * after a long pause the recogniser may restart its transcript from
+///   empty: the earlier text is sent as a SpeechSegment first;
+/// * the recogniser may end a task on its own: the text is sent as a
+///   SpeechSegment and a new task continues on the same microphone.
+///
+/// Emits, in order: SpeechStarted, SpeechLevel/SpeechPartial/SpeechSegment
+/// (many), then exactly one of SpeechFinal or SpeechFailure, then SpeechEnded.
 final class SpeechSession {
   private enum Timing {
-    static let silenceAfterSpeech: TimeInterval = 2.0
-    static let silenceBeforeSpeech: TimeInterval = 6.0
-    static let maxDuration: TimeInterval = 60.0
+    static let defaultMaxDuration: TimeInterval = 60.0
     static let stopTimeout: TimeInterval = 3.0
     static let levelInterval: CFTimeInterval = 0.05
   }
@@ -28,14 +34,24 @@ final class SpeechSession {
   private let onFinished: (SpeechSession) -> Void
 
   private let engine = AVAudioEngine()
-  private var request: SFSpeechAudioBufferRecognitionRequest?
   private var task: SFSpeechRecognitionTask?
   private var tapInstalled = false
+  private var onDevice = false
 
+  /// The request the audio tap feeds. Swapped when a task is restarted,
+  /// read on the audio thread, so guarded by a lock.
+  private let requestLock = NSLock()
+  private var _request: SFSpeechAudioBufferRecognitionRequest?
+  private var request: SFSpeechAudioBufferRecognitionRequest? {
+    get { requestLock.lock(); defer { requestLock.unlock() }; return _request }
+    set { requestLock.lock(); _request = newValue; requestLock.unlock() }
+  }
+
+  /// Text of the current segment.
   private var lastText = ""
+  private var hadSegments = false
   private var stopRequested = false
   private var finished = false
-  private var silenceTimer: Timer?
   private var maxTimer: Timer?
   private var stopTimer: Timer?
   private var lastLevelAt: CFTimeInterval = 0  // audio thread only
@@ -57,30 +73,20 @@ final class SpeechSession {
     try audio.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
     try audio.setActive(true, options: .notifyOthersOnDeactivation)
 
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    request.shouldReportPartialResults = options.partialResults
-    request.taskHint = .dictation
-    let onDevice = options.preferOnDevice && recognizer.supportsOnDeviceRecognition
-    request.requiresOnDeviceRecognition = onDevice
-    if #available(iOS 16.0, *) {
-      request.addsPunctuation = true
-    }
-    self.request = request
+    onDevice = options.preferOnDevice && recognizer.supportsOnDeviceRecognition
 
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw SessionError.noAudioInput }
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-      request.append(buffer)
-      self?.reportLevel(buffer)
+      guard let self else { return }
+      self.request?.append(buffer)
+      self.reportLevel(buffer)
     }
     tapInstalled = true
     engine.prepare()
     try engine.start()
-
-    task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-      DispatchQueue.main.async { self?.handle(result: result, error: error) }
-    }
+    startTask()
 
     NotificationCenter.default.addObserver(
       self,
@@ -90,21 +96,21 @@ final class SpeechSession {
     )
 
     emit(SpeechStarted(onDevice: onDevice))
-    maxTimer = Timer.scheduledTimer(withTimeInterval: Timing.maxDuration, repeats: false) { [weak self] _ in
+    let max = options.maxDurationMs.map { TimeInterval($0) / 1000 } ?? Timing.defaultMaxDuration
+    maxTimer = Timer.scheduledTimer(withTimeInterval: max, repeats: false) { [weak self] _ in
       self?.stop()
     }
-    armSilenceTimer(Timing.silenceBeforeSpeech)
   }
 
   /// Ends recording; the final result follows.
   func stop() {
     guard !finished, !stopRequested else { return }
     stopRequested = true
-    invalidateTimers()
+    maxTimer?.invalidate()
     stopAudio()
     request?.endAudio()
     stopTimer = Timer.scheduledTimer(withTimeInterval: Timing.stopTimeout, repeats: false) { [weak self] _ in
-      self?.finishWithLastTextOr(.noMatch)
+      self?.finishAfterStop()
     }
   }
 
@@ -115,7 +121,46 @@ final class SpeechSession {
     finish(emitEnded: !silently)
   }
 
-  // MARK: - Recognition results
+  // MARK: - Recognition tasks
+
+  private func startTask() {
+    let newRequest = SFSpeechAudioBufferRecognitionRequest()
+    newRequest.shouldReportPartialResults = options.partialResults
+    newRequest.taskHint = .dictation
+    newRequest.requiresOnDeviceRecognition = onDevice
+    if #available(iOS 16.0, *) {
+      newRequest.addsPunctuation = true
+    }
+    if let phrases = options.contextualPhrases, !phrases.isEmpty {
+      newRequest.contextualStrings = phrases
+    }
+    request = newRequest
+    task = recognizer.recognitionTask(with: newRequest) { [weak self, weak newRequest] result, error in
+      DispatchQueue.main.async {
+        // Ignore callbacks from a task that was already replaced.
+        guard let self, let newRequest, self.request === newRequest else { return }
+        self.handle(result: result, error: error)
+      }
+    }
+  }
+
+  /// Sends the current text as a segment and continues with a new task.
+  private func commitAndContinue() {
+    commitSegment()
+    let old = request
+    task?.finish()
+    request = nil
+    old?.endAudio()
+    startTask()
+  }
+
+  private func commitSegment() {
+    if !lastText.isEmpty {
+      emit(SpeechSegment(text: lastText))
+      hadSegments = true
+    }
+    lastText = ""
+  }
 
   private func handle(result: SFSpeechRecognitionResult?, error: Error?) {
     guard !finished else { return }
@@ -123,58 +168,68 @@ final class SpeechSession {
     if let result {
       let text = result.bestTranscription.formattedString
       if !text.isEmpty, text != lastText {
-        lastText = text
-        if !result.isFinal {
-          emit(SpeechPartial(text: text))
-          if !stopRequested { armSilenceTimer(Timing.silenceAfterSpeech) }
+        if Self.isRestart(old: lastText, new: text) {
+          // iOS dropped the earlier words from the transcript after a pause.
+          commitSegment()
         }
+        lastText = text
+        if !result.isFinal { emit(SpeechPartial(text: text)) }
       }
       if result.isFinal {
-        let segments = result.bestTranscription.segments
-        let confidence = segments.isEmpty
-          ? nil
-          : Double(segments.map(\.confidence).reduce(0, +)) / Double(segments.count)
-        if lastText.isEmpty {
-          emit(SpeechFailure(code: .noMatch, message: "No speech was recognised."))
+        if stopRequested {
+          let segments = result.bestTranscription.segments
+          let avg = segments.isEmpty
+            ? 0
+            : Double(segments.map(\.confidence).reduce(0, +)) / Double(segments.count)
+          finishAfterStop(confidence: avg > 0 ? avg : nil)
         } else {
-          emit(SpeechFinal(text: lastText, confidence: (confidence ?? 0) > 0 ? confidence : nil))
+          commitAndContinue()
         }
-        finish()
         return
       }
     }
 
     if let error {
-      if !lastText.isEmpty {
-        // The words already arrived; an error after them (often "no speech"
-        // or "cancelled" after a stop) must not lose them.
-        emit(SpeechFinal(text: lastText, confidence: nil))
+      if stopRequested {
+        finishAfterStop()
+      } else if Self.map(error) == .noMatch, hadSegments || !lastText.isEmpty {
+        // A quiet stretch ended the task; keep listening.
+        commitAndContinue()
+      } else if hadSegments || !lastText.isEmpty {
+        // Do not throw away words already heard.
+        stopRequested = true
+        stopAudio()
+        finishAfterStop()
       } else {
         emit(SpeechFailure(code: Self.map(error), message: error.localizedDescription))
+        finish()
       }
-      finish()
     }
   }
 
-  private func finishWithLastTextOr(_ code: SpeechErrorCode) {
+  /// True when [new] is a fresh transcript, not a revision of [old].
+  static func isRestart(old: String, new: String) -> Bool {
+    guard !old.isEmpty, new.count < old.count else { return false }
+    let o = old.lowercased()
+    let n = new.lowercased()
+    if o.hasPrefix(n) { return false }
+    let firstWord: (String) -> Substring = { $0.split(separator: " ").first ?? "" }
+    return firstWord(o) != firstWord(n) || n.count < o.count / 2
+  }
+
+  /// Final = the last (possibly empty) segment; earlier ones were sent.
+  private func finishAfterStop(confidence: Double? = nil) {
     guard !finished else { return }
-    if lastText.isEmpty {
-      emit(SpeechFailure(code: code, message: "No speech was recognised."))
+    if lastText.isEmpty && !hadSegments {
+      emit(SpeechFailure(code: .noMatch, message: "No speech was recognised."))
     } else {
-      emit(SpeechFinal(text: lastText, confidence: nil))
+      emit(SpeechFinal(text: lastText, confidence: confidence))
     }
     task?.cancel()
     finish()
   }
 
-  // MARK: - Timers, audio, cleanup
-
-  private func armSilenceTimer(_ interval: TimeInterval) {
-    silenceTimer?.invalidate()
-    silenceTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
-      self?.stop()
-    }
-  }
+  // MARK: - Audio and cleanup
 
   @objc private func audioInterrupted(_ note: Notification) {
     // A phone call or Siri took the microphone: keep what we have.
@@ -197,13 +252,6 @@ final class SpeechSession {
     emit(SpeechLevel(level: level))
   }
 
-  private func invalidateTimers() {
-    silenceTimer?.invalidate()
-    maxTimer?.invalidate()
-    silenceTimer = nil
-    maxTimer = nil
-  }
-
   private func stopAudio() {
     if engine.isRunning { engine.stop() }
     if tapInstalled {
@@ -215,8 +263,9 @@ final class SpeechSession {
   private func finish(emitEnded: Bool = true) {
     guard !finished else { return }
     finished = true
-    invalidateTimers()
+    maxTimer?.invalidate()
     stopTimer?.invalidate()
+    maxTimer = nil
     stopTimer = nil
     stopAudio()
     NotificationCenter.default.removeObserver(self)

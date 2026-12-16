@@ -12,10 +12,15 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 /**
- * One tap-to-talk session on top of [SpeechRecognizer].
+ * One tap-to-talk session on top of [SpeechRecognizer] that survives pauses.
  *
- * Emits, in order: SpeechStarted, SpeechLevel/SpeechPartial (many),
- * then exactly one of SpeechFinal or SpeechFailure, then SpeechEnded.
+ * Android's recogniser ends after a short silence. When that happens and the
+ * session was not stopped, the text is sent as a [SpeechSegment] and the
+ * recogniser starts again, so the user can pause to think. The Dart side
+ * decides when the user is really done and calls [stop].
+ *
+ * Emits, in order: SpeechStarted, SpeechLevel/SpeechPartial/SpeechSegment
+ * (many), then exactly one of SpeechFinal or SpeechFailure, then SpeechEnded.
  */
 internal class RecognitionSession(
     private val context: Context,
@@ -32,9 +37,15 @@ internal class RecognitionSession(
     private var stopRequested = false
     private var finished = false
     private var lastPartial = ""
+    private var hadSegments = false
+    private var restartsWithoutText = 0
     private var lastLevelAt = 0L
 
-    fun start() = begin(options.preferOnDevice)
+    fun start() {
+        begin(options.preferOnDevice)
+        val max = options.maxDurationMs ?: DEFAULT_MAX_DURATION_MS
+        main.postDelayed({ stop() }, max)
+    }
 
     /** Ends recording; the final result follows. */
     fun stop() {
@@ -42,7 +53,9 @@ internal class RecognitionSession(
         stopRequested = true
         recognizer?.stopListening()
         // Some OEM recognisers never answer a stop. Do not hang the UI.
-        main.postDelayed({ if (!finished) finishWithLastPartialOr(SpeechErrorCode.NO_MATCH) }, STOP_TIMEOUT_MS)
+        // Between segments there may be nothing pending, so wait less.
+        val wait = if (lastPartial.isEmpty() && hadSegments) SHORT_STOP_TIMEOUT_MS else STOP_TIMEOUT_MS
+        main.postDelayed({ if (!finished) finishAfterStop() }, wait)
     }
 
     /** Ends recording and drops the result. */
@@ -73,7 +86,8 @@ internal class RecognitionSession(
         TiqSpeechPlugin.languageTag(options.localeId)?.let {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, it)
         }
-        // Let people pause to think before the recogniser decides they are done.
+        // A hint only; many recognisers ignore it. Pauses are handled by
+        // restarting (see onResults/onError), not by this value.
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -82,7 +96,32 @@ internal class RecognitionSession(
                 RecognizerIntent.EXTRA_ENABLE_FORMATTING,
                 RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY,
             )
+            options.contextualPhrases?.takeIf { it.isNotEmpty() }?.let {
+                putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(it))
+            }
         }
+    }
+
+    /** Starts the next segment on the same recogniser. */
+    private fun restart() {
+        if (finished || stopRequested) return
+        if (++restartsWithoutText > MAX_RESTARTS_WITHOUT_TEXT) {
+            finishAfterStop()
+            return
+        }
+        main.postDelayed({
+            if (!finished && !stopRequested) recognizer?.startListening(buildIntent())
+        }, RESTART_DELAY_MS)
+    }
+
+    /** Sends the current segment's text on and starts the next segment. */
+    private fun commitSegment(text: String) {
+        if (text.isNotBlank()) {
+            emit(SpeechSegment(text))
+            hadSegments = true
+        }
+        lastPartial = ""
+        restart()
     }
 
     // ---- RecognitionListener ----------------------------------------------
@@ -105,14 +144,16 @@ internal class RecognitionSession(
         val text = partialResults.firstText() ?: return
         if (text.isBlank() || text == lastPartial) return
         lastPartial = text
+        restartsWithoutText = 0
         emit(SpeechPartial(text))
     }
 
     override fun onResults(results: Bundle?) {
         if (finished) return
-        val text = results.firstText()
-        if (text.isNullOrBlank()) {
-            finishWithLastPartialOr(SpeechErrorCode.NO_MATCH)
+        val text = results.firstText()?.takeIf { it.isNotBlank() } ?: lastPartial
+        if (!stopRequested) {
+            // The recogniser ended on a pause, not because the user is done.
+            commitSegment(text)
             return
         }
         val confidence = results
@@ -120,31 +161,53 @@ internal class RecognitionSession(
             ?.firstOrNull()
             ?.takeIf { it >= 0f }
             ?.toDouble()
-        emit(SpeechFinal(text, confidence))
-        finish()
+        lastPartial = text
+        finishAfterStop(confidence)
     }
 
     override fun onError(error: Int) {
         if (finished) return
 
+        if (stopRequested) {
+            finishAfterStop()
+            return
+        }
+
         // On-device pack missing for this language: retry once with the
         // default system recogniser before reporting anything.
-        if (onDevice && !fellBack && lastPartial.isEmpty() && error in FALLBACK_ERRORS) {
+        if (onDevice && !fellBack && !hadSegments && lastPartial.isEmpty() && error in FALLBACK_ERRORS) {
             fellBack = true
             destroyRecognizer()
             begin(preferOnDevice = false)
             return
         }
 
-        // After a stop (or a timeout), many recognisers report NO_MATCH or
-        // CLIENT even though they already streamed the words. Keep them.
-        if (lastPartial.isNotBlank() && (stopRequested || error in SOFT_ERRORS)) {
-            emit(SpeechFinal(lastPartial, null))
-            finish()
-            return
+        when (error) {
+            // Silence ended the segment: keep what was said and listen on.
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> commitSegment(lastPartial)
+
+            // Some recognisers need a fresh instance to start again.
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+            SpeechRecognizer.ERROR_CLIENT -> if (hadSegments || lastPartial.isNotBlank()) {
+                if (lastPartial.isNotBlank()) {
+                    emit(SpeechSegment(lastPartial))
+                    hadSegments = true
+                    lastPartial = ""
+                }
+                destroyRecognizer()
+                begin(onDevice)
+            } else {
+                fail(error)
+            }
+
+            else -> if (hadSegments || lastPartial.isNotBlank()) {
+                // Do not throw away words already heard.
+                finishAfterStop()
+            } else {
+                fail(error)
+            }
         }
-        emit(SpeechFailure(mapError(error), "Android SpeechRecognizer error $error"))
-        finish()
     }
 
     override fun onBeginningOfSpeech() {}
@@ -154,14 +217,20 @@ internal class RecognitionSession(
 
     // ---- Helpers -----------------------------------------------------------
 
-    private fun finishWithLastPartialOr(code: SpeechErrorCode) {
+    /** Final = the last (possibly empty) segment; earlier ones were sent. */
+    private fun finishAfterStop(confidence: Double? = null) {
         if (finished) return
-        if (lastPartial.isNotBlank()) {
-            emit(SpeechFinal(lastPartial, null))
+        if (lastPartial.isNotBlank() || hadSegments) {
+            emit(SpeechFinal(lastPartial, confidence))
         } else {
-            emit(SpeechFailure(code, "No speech was recognised."))
+            emit(SpeechFailure(SpeechErrorCode.NO_MATCH, "No speech was recognised."))
         }
         recognizer?.cancel()
+        finish()
+    }
+
+    private fun fail(error: Int) {
+        emit(SpeechFailure(mapError(error), "Android SpeechRecognizer error $error"))
         finish()
     }
 
@@ -201,8 +270,14 @@ internal class RecognitionSession(
     }
 
     private companion object {
+        const val DEFAULT_MAX_DURATION_MS = 60_000L
         const val STOP_TIMEOUT_MS = 3000L
+        const val SHORT_STOP_TIMEOUT_MS = 700L
+        const val RESTART_DELAY_MS = 60L
         const val LEVEL_INTERVAL_MS = 50L
+
+        /** Guards against a recogniser that fails in a loop. */
+        const val MAX_RESTARTS_WITHOUT_TEXT = 12
 
         // Constants added after minSdk 24; the values are stable.
         const val ERROR_TOO_MANY_REQUESTS = 10
@@ -217,11 +292,6 @@ internal class RecognitionSession(
             ERROR_CANNOT_CHECK_SUPPORT,
             SpeechRecognizer.ERROR_CLIENT,
             SpeechRecognizer.ERROR_SERVER,
-        )
-        val SOFT_ERRORS = setOf(
-            SpeechRecognizer.ERROR_NO_MATCH,
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-            SpeechRecognizer.ERROR_CLIENT,
         )
     }
 }

@@ -27,6 +27,7 @@ class VoiceCaptureState {
     this.liveText = '',
     this.resultText = '',
     this.level = 0,
+    this.pauseProgress = 0,
     this.onDevice = false,
     this.errorCode,
     this.permission,
@@ -43,6 +44,13 @@ class VoiceCaptureState {
   /// Microphone loudness, 0–1, for the animation.
   final double level;
 
+  /// How far the current pause is towards ending the session, 0–1.
+  final double pauseProgress;
+
+  /// The user stopped talking a moment ago; we are still listening.
+  bool get isPausing =>
+      status == VoiceCaptureStatus.listening && pauseProgress >= 0.35;
+
   /// True when recognition runs fully on the phone.
   final bool onDevice;
 
@@ -58,6 +66,7 @@ class VoiceCaptureState {
     String? liveText,
     String? resultText,
     double? level,
+    double? pauseProgress,
     bool? onDevice,
     SpeechErrorCode? errorCode,
     SpeechPermission? permission,
@@ -67,6 +76,7 @@ class VoiceCaptureState {
       liveText: liveText ?? this.liveText,
       resultText: resultText ?? this.resultText,
       level: level ?? this.level,
+      pauseProgress: pauseProgress ?? this.pauseProgress,
       onDevice: onDevice ?? this.onDevice,
       errorCode: errorCode ?? this.errorCode,
       permission: permission ?? this.permission,

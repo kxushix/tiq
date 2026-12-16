@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tiq/core/speech/endpointer.dart';
 import 'package:tiq/core/speech/speech_service.dart';
 import 'package:tiq/features/voice_capture/presentation/cubit/voice_capture_cubit.dart';
 import 'package:tiq/features/voice_capture/presentation/cubit/voice_capture_state.dart';
@@ -88,5 +89,83 @@ void main() {
     speech.emit(SpeechFinal(text: 'late'));
     await flush();
     expect(cubit.state.status, VoiceCaptureStatus.idle);
+  });
+
+  group('pauses', () {
+    late DateTime now;
+    void wait(int ms) => now = now.add(Duration(milliseconds: ms));
+
+    setUp(() async {
+      await cubit.close();
+      now = DateTime(2026);
+      cubit = VoiceCaptureCubit(
+        speech,
+        clock: () => now,
+        tickInterval: const Duration(hours: 1), // ticks are driven by hand
+      );
+      await cubit.start();
+      speech.emit(SpeechStarted(onDevice: true));
+      await flush();
+    });
+
+    test('a short pause after an unfinished phrase does not stop', () async {
+      speech.emit(SpeechPartial(text: 'remind me to'));
+      await flush();
+      wait(2500); // longer than the finished-sentence pause
+      cubit.tick();
+      expect(cubit.state.status, VoiceCaptureStatus.listening);
+      expect(cubit.state.isPausing, isTrue);
+      expect(speech.calls, isNot(contains('stop')));
+    });
+
+    test('segments across pauses join into one sentence', () async {
+      speech.emit(SpeechSegment(text: 'Remind me to.'));
+      speech.emit(SpeechSegment(text: 'Call Rahul.'));
+      speech.emit(SpeechPartial(text: 'tomorrow at 10'));
+      await flush();
+      expect(cubit.state.liveText, 'Remind me to call Rahul tomorrow at 10');
+
+      await cubit.stop();
+      speech.emit(SpeechFinal(text: 'tomorrow at 10'));
+      speech.emit(SpeechEnded());
+      await flush();
+      expect(cubit.state.resultText, 'Remind me to call Rahul tomorrow at 10.');
+    });
+
+    test('stops by itself after a finished sentence and a pause', () async {
+      speech.emit(SpeechPartial(text: 'I spent 250 on lunch'));
+      await flush();
+      wait(const Endpointer().completePause.inMilliseconds);
+      cubit.tick();
+      expect(speech.calls.last, 'stop');
+      expect(cubit.state.status, VoiceCaptureStatus.finishing);
+    });
+
+    test('voice level resets the pause even before new words arrive', () async {
+      speech.emit(SpeechPartial(text: 'I spent 250 on lunch'));
+      await flush();
+      wait(1800);
+      speech.emit(SpeechLevel(level: 0.8)); // still talking
+      await flush();
+      wait(1800);
+      cubit.tick();
+      expect(cubit.state.status, VoiceCaptureStatus.listening);
+    });
+
+    test('final text may be empty when all words came as segments', () async {
+      speech.emit(SpeechSegment(text: 'buy milk'));
+      await flush();
+      await cubit.stop();
+      speech.emit(SpeechFinal(text: ''));
+      speech.emit(SpeechEnded());
+      await flush();
+      expect(cubit.state.resultText, 'Buy milk.');
+    });
+
+    test('stops after the no-speech timeout when nothing is said', () async {
+      wait(const Endpointer().noSpeechTimeout.inMilliseconds);
+      cubit.tick();
+      expect(speech.calls.last, 'stop');
+    });
   });
 }

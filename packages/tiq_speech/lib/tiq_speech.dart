@@ -20,6 +20,7 @@ export 'src/messages.g.dart'
         SpeechLevel,
         SpeechPartial,
         SpeechPermission,
+        SpeechSegment,
         SpeechStarted;
 
 class TiqSpeech {

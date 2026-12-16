@@ -359,6 +359,8 @@ class _Actions extends StatelessWidget {
 
     final recording = state.isRecording;
     final caption = switch (state.status) {
+      VoiceCaptureStatus.listening when state.isPausing =>
+        'Still listening… tap ■ when done',
       VoiceCaptureStatus.listening => 'Tap to stop',
       VoiceCaptureStatus.preparing => '',
       VoiceCaptureStatus.finishing => '',
@@ -366,6 +368,26 @@ class _Actions extends StatelessWidget {
     };
     return Column(
       children: [
+        // Fills up during a pause: tiQ is about to finish.
+        SizedBox(
+          height: 2,
+          child: AnimatedOpacity(
+            opacity: state.isPausing ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: state.pauseProgress.clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 120),
+              builder: (_, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 2,
+                color: TiqColors.red,
+                backgroundColor: const Color(0xFF2A2A2E),
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         MicButton(
           recording: recording,
           busy: state.status == VoiceCaptureStatus.finishing,

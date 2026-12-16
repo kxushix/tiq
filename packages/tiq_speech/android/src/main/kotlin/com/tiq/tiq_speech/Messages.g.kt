@@ -297,7 +297,14 @@ data class ListenOptions (
   /** Use offline, on-device recognition when the OS supports it. */
   val preferOnDevice: Boolean,
   /** Stream text while the user is still speaking. */
-  val partialResults: Boolean
+  val partialResults: Boolean,
+  /**
+   * Words and phrases the user is likely to say (names, app terms).
+   * iOS: contextualStrings. Android 13+: biasing strings (on-device).
+   */
+  val contextualPhrases: List<String>? = null,
+  /** Hard stop for one session. Null = 60 s. */
+  val maxDurationMs: Long? = null
 )
  {
   companion object {
@@ -305,7 +312,9 @@ data class ListenOptions (
       val localeId = pigeonVar_list[0] as String?
       val preferOnDevice = pigeonVar_list[1] as Boolean
       val partialResults = pigeonVar_list[2] as Boolean
-      return ListenOptions(localeId, preferOnDevice, partialResults)
+      val contextualPhrases = pigeonVar_list[3] as List<String>?
+      val maxDurationMs = pigeonVar_list[4] as Long?
+      return ListenOptions(localeId, preferOnDevice, partialResults, contextualPhrases, maxDurationMs)
     }
   }
   fun toList(): List<Any?> {
@@ -313,6 +322,8 @@ data class ListenOptions (
       localeId,
       preferOnDevice,
       partialResults,
+      contextualPhrases,
+      maxDurationMs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -323,7 +334,7 @@ data class ListenOptions (
       return true
     }
     val other = other as ListenOptions
-    return MessagesPigeonUtils.deepEquals(this.localeId, other.localeId) && MessagesPigeonUtils.deepEquals(this.preferOnDevice, other.preferOnDevice) && MessagesPigeonUtils.deepEquals(this.partialResults, other.partialResults)
+    return MessagesPigeonUtils.deepEquals(this.localeId, other.localeId) && MessagesPigeonUtils.deepEquals(this.preferOnDevice, other.preferOnDevice) && MessagesPigeonUtils.deepEquals(this.partialResults, other.partialResults) && MessagesPigeonUtils.deepEquals(this.contextualPhrases, other.contextualPhrases) && MessagesPigeonUtils.deepEquals(this.maxDurationMs, other.maxDurationMs)
   }
 
   override fun hashCode(): Int {
@@ -331,10 +342,12 @@ data class ListenOptions (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.localeId)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.preferOnDevice)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.partialResults)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.contextualPhrases)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.maxDurationMs)
     return result
   }
   override fun toString(): String {
-    return "ListenOptions(localeId=$localeId, preferOnDevice=$preferOnDevice, partialResults=$partialResults)"
+    return "ListenOptions(localeId=$localeId, preferOnDevice=$preferOnDevice, partialResults=$partialResults, contextualPhrases=$contextualPhrases, maxDurationMs=$maxDurationMs)"
   }
 }
 
@@ -428,7 +441,7 @@ data class SpeechLevel (
 }
 
 /**
- * Best guess so far; replaced by later partials and by the final result.
+ * Best guess for the current segment; replaced by later partials.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
@@ -468,7 +481,54 @@ data class SpeechPartial (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * A finished stretch of speech. The session goes on listening:
+ * pauses do not end it. Dart joins segments and decides when to stop.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class SpeechSegment (
+  val text: String
+) : SpeechEvent()
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): SpeechSegment {
+      val text = pigeonVar_list[0] as String
+      return SpeechSegment(text)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as SpeechSegment
+    return MessagesPigeonUtils.deepEquals(this.text, other.text)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    return result
+  }
+  override fun toString(): String {
+    return "SpeechSegment(text=$text)"
+  }
+}
+
+/**
+ * Text of the last segment after a stop (may be empty when everything
+ * already arrived as [SpeechSegment]s).
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 data class SpeechFinal (
   val text: String,
   /** 0–1 when the platform reports it. */
@@ -624,15 +684,20 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechFinal.fromList(it)
+          SpeechSegment.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SpeechFailure.fromList(it)
+          SpeechFinal.fromList(it)
         }
       }
       138.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          SpeechFailure.fromList(it)
+        }
+      }
+      139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           SpeechEnded.fromList(it)
         }
@@ -670,16 +735,20 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is SpeechFinal -> {
+      is SpeechSegment -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is SpeechFailure -> {
+      is SpeechFinal -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is SpeechEnded -> {
+      is SpeechFailure -> {
         stream.write(138)
+        writeValue(stream, value.toList())
+      }
+      is SpeechEnded -> {
+        stream.write(139)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -697,7 +766,11 @@ interface TiqSpeechHostApi {
   suspend fun requestPermission(): SpeechPermission
   /** Opens this app's page in the system Settings app. */
   fun openAppSettings()
-  /** Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents]. */
+  /**
+   * Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents].
+   * The session listens through pauses until [stopListening], [cancel]
+   * or the max duration.
+   */
   fun startListening(options: ListenOptions)
   /** Stops recording and asks for the final result. */
   fun stopListening()

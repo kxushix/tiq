@@ -186,6 +186,8 @@ class ListenOptions {
     this.localeId,
     this.preferOnDevice = true,
     this.partialResults = true,
+    this.contextualPhrases,
+    this.maxDurationMs,
   });
 
   /// BCP-47 tag such as "en-IN". Null uses the device language.
@@ -197,11 +199,20 @@ class ListenOptions {
   /// Stream text while the user is still speaking.
   bool partialResults;
 
+  /// Words and phrases the user is likely to say (names, app terms).
+  /// iOS: contextualStrings. Android 13+: biasing strings (on-device).
+  List<String>? contextualPhrases;
+
+  /// Hard stop for one session. Null = 60 s.
+  int? maxDurationMs;
+
   List<Object?> _toList() {
     return <Object?>[
       localeId,
       preferOnDevice,
       partialResults,
+      contextualPhrases,
+      maxDurationMs,
     ];
   }
 
@@ -214,6 +225,8 @@ class ListenOptions {
       localeId: result[0] as String?,
       preferOnDevice: result[1]! as bool,
       partialResults: result[2]! as bool,
+      contextualPhrases: (result[3] as List<Object?>?)?.cast<String>(),
+      maxDurationMs: result[4] as int?,
     );
   }
 
@@ -226,7 +239,7 @@ class ListenOptions {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(localeId, other.localeId) && _deepEquals(preferOnDevice, other.preferOnDevice) && _deepEquals(partialResults, other.partialResults);
+    return _deepEquals(localeId, other.localeId) && _deepEquals(preferOnDevice, other.preferOnDevice) && _deepEquals(partialResults, other.partialResults) && _deepEquals(contextualPhrases, other.contextualPhrases) && _deepEquals(maxDurationMs, other.maxDurationMs);
   }
 
   @override
@@ -235,7 +248,7 @@ class ListenOptions {
 
   @override
   String toString() {
-    return 'ListenOptions(localeId: $localeId, preferOnDevice: $preferOnDevice, partialResults: $partialResults)';
+    return 'ListenOptions(localeId: $localeId, preferOnDevice: $preferOnDevice, partialResults: $partialResults, contextualPhrases: $contextualPhrases, maxDurationMs: $maxDurationMs)';
   }
 }
 
@@ -335,7 +348,7 @@ class SpeechLevel extends SpeechEvent {
   }
 }
 
-/// Best guess so far; replaced by later partials and by the final result.
+/// Best guess for the current segment; replaced by later partials.
 class SpeechPartial extends SpeechEvent {
   SpeechPartial({
     required this.text,
@@ -381,6 +394,55 @@ class SpeechPartial extends SpeechEvent {
   }
 }
 
+/// A finished stretch of speech. The session goes on listening:
+/// pauses do not end it. Dart joins segments and decides when to stop.
+class SpeechSegment extends SpeechEvent {
+  SpeechSegment({
+    required this.text,
+  });
+
+  String text;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      text,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static SpeechSegment decode(Object result) {
+    result as List<Object?>;
+    return SpeechSegment(
+      text: result[0]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! SpeechSegment || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'SpeechSegment(text: $text)';
+  }
+}
+
+/// Text of the last segment after a stop (may be empty when everything
+/// already arrived as [SpeechSegment]s).
 class SpeechFinal extends SpeechEvent {
   SpeechFinal({
     required this.text,
@@ -548,14 +610,17 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is SpeechPartial) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechFinal) {
+    }    else if (value is SpeechSegment) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechFailure) {
+    }    else if (value is SpeechFinal) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is SpeechEnded) {
+    }    else if (value is SpeechFailure) {
       buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    }    else if (value is SpeechEnded) {
+      buffer.putUint8(139);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -582,10 +647,12 @@ class _PigeonCodec extends StandardMessageCodec {
       case 135:
         return SpeechPartial.decode(readValue(buffer)!);
       case 136:
-        return SpeechFinal.decode(readValue(buffer)!);
+        return SpeechSegment.decode(readValue(buffer)!);
       case 137:
-        return SpeechFailure.decode(readValue(buffer)!);
+        return SpeechFinal.decode(readValue(buffer)!);
       case 138:
+        return SpeechFailure.decode(readValue(buffer)!);
+      case 139:
         return SpeechEnded.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -685,6 +752,8 @@ class TiqSpeechHostApi {
   }
 
   /// Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents].
+  /// The session listens through pauses until [stopListening], [cancel]
+  /// or the max duration.
   Future<void> startListening(ListenOptions options) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.tiq_speech.TiqSpeechHostApi.startListening$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(

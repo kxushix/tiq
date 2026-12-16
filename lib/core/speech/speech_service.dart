@@ -11,6 +11,7 @@ export 'package:tiq_speech/tiq_speech.dart'
         SpeechLevel,
         SpeechPartial,
         SpeechPermission,
+        SpeechSegment,
         SpeechStarted;
 
 /// What the app needs from speech recognition.
@@ -19,8 +20,9 @@ export 'package:tiq_speech/tiq_speech.dart'
 /// tested with a fake and the engine can change later (for example to an
 /// offline model) without touching the UI.
 abstract interface class SpeechService {
-  /// Session events, in order: started → level/partial… → final or
-  /// failure → ended.
+  /// Session events, in order: started → level/partial/segment… → final
+  /// or failure → ended. Pauses produce segments; they do not end the
+  /// session. The caller decides when to [stop].
   Stream<SpeechEvent> get events;
 
   Future<SpeechCapabilities> capabilities();
@@ -35,13 +37,40 @@ abstract interface class SpeechService {
 
 /// [SpeechService] backed by the OS recogniser (Android / iOS).
 class NativeSpeechService implements SpeechService {
-  NativeSpeechService({TiqSpeech? speech, this.localeId})
-    : _speech = speech ?? TiqSpeech();
+  NativeSpeechService({
+    TiqSpeech? speech,
+    this.localeId,
+    this.contextualPhrases = defaultPhrases,
+    this.maxDuration = const Duration(seconds: 60),
+  }) : _speech = speech ?? TiqSpeech();
+
+  /// tiQ words the recogniser should prefer when it is unsure.
+  static const defaultPhrases = [
+    'tiQ',
+    'remind me',
+    'set an alarm',
+    'rupees',
+    'spent',
+    'paid',
+    'groceries',
+    'rent',
+    'salary',
+    'gym',
+    'meeting',
+    'UPI',
+    'EMI',
+  ];
 
   final TiqSpeech _speech;
 
   /// BCP-47 tag such as "en-IN". Null uses the phone's language.
   final String? localeId;
+
+  /// Names and terms to bias recognition towards (later: contact names).
+  final List<String> contextualPhrases;
+
+  /// Hard limit for one session.
+  final Duration maxDuration;
 
   @override
   Stream<SpeechEvent> get events => _speech.events;
@@ -60,7 +89,13 @@ class NativeSpeechService implements SpeechService {
   Future<void> openAppSettings() => _speech.openAppSettings();
 
   @override
-  Future<void> start() => _speech.start(ListenOptions(localeId: localeId));
+  Future<void> start() => _speech.start(
+    ListenOptions(
+      localeId: localeId,
+      contextualPhrases: contextualPhrases,
+      maxDurationMs: maxDuration.inMilliseconds,
+    ),
+  );
 
   @override
   Future<void> stop() => _speech.stop();

@@ -65,6 +65,8 @@ class ListenOptions {
     this.localeId,
     this.preferOnDevice = true,
     this.partialResults = true,
+    this.contextualPhrases,
+    this.maxDurationMs,
   });
 
   /// BCP-47 tag such as "en-IN". Null uses the device language.
@@ -75,6 +77,13 @@ class ListenOptions {
 
   /// Stream text while the user is still speaking.
   bool partialResults;
+
+  /// Words and phrases the user is likely to say (names, app terms).
+  /// iOS: contextualStrings. Android 13+: biasing strings (on-device).
+  List<String>? contextualPhrases;
+
+  /// Hard stop for one session. Null = 60 s.
+  int? maxDurationMs;
 }
 
 /// Everything the recogniser reports, in order, on one stream.
@@ -92,12 +101,21 @@ class SpeechLevel extends SpeechEvent {
   double level;
 }
 
-/// Best guess so far; replaced by later partials and by the final result.
+/// Best guess for the current segment; replaced by later partials.
 class SpeechPartial extends SpeechEvent {
   SpeechPartial({required this.text});
   String text;
 }
 
+/// A finished stretch of speech. The session goes on listening:
+/// pauses do not end it. Dart joins segments and decides when to stop.
+class SpeechSegment extends SpeechEvent {
+  SpeechSegment({required this.text});
+  String text;
+}
+
+/// Text of the last segment after a stop (may be empty when everything
+/// already arrived as [SpeechSegment]s).
 class SpeechFinal extends SpeechEvent {
   SpeechFinal({required this.text, this.confidence});
   String text;
@@ -130,6 +148,8 @@ abstract class TiqSpeechHostApi {
   void openAppSettings();
 
   /// Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents].
+  /// The session listens through pauses until [stopListening], [cancel]
+  /// or the max duration.
   void startListening(ListenOptions options);
 
   /// Stops recording and asks for the final result.

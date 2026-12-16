@@ -266,6 +266,11 @@ struct ListenOptions: Hashable, CustomStringConvertible {
   var preferOnDevice: Bool
   /// Stream text while the user is still speaking.
   var partialResults: Bool
+  /// Words and phrases the user is likely to say (names, app terms).
+  /// iOS: contextualStrings. Android 13+: biasing strings (on-device).
+  var contextualPhrases: [String]? = nil
+  /// Hard stop for one session. Null = 60 s.
+  var maxDurationMs: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -273,11 +278,15 @@ struct ListenOptions: Hashable, CustomStringConvertible {
     let localeId: String? = nilOrValue(pigeonVar_list[0])
     let preferOnDevice = pigeonVar_list[1] as! Bool
     let partialResults = pigeonVar_list[2] as! Bool
+    let contextualPhrases: [String]? = nilOrValue(pigeonVar_list[3])
+    let maxDurationMs: Int64? = nilOrValue(pigeonVar_list[4])
 
     return ListenOptions(
       localeId: localeId,
       preferOnDevice: preferOnDevice,
-      partialResults: partialResults
+      partialResults: partialResults,
+      contextualPhrases: contextualPhrases,
+      maxDurationMs: maxDurationMs
     )
   }
   func toList() -> [Any?] {
@@ -285,13 +294,15 @@ struct ListenOptions: Hashable, CustomStringConvertible {
       localeId,
       preferOnDevice,
       partialResults,
+      contextualPhrases,
+      maxDurationMs,
     ]
   }
   static func == (lhs: ListenOptions, rhs: ListenOptions) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.localeId, rhs.localeId) && MessagesPigeonInternal.deepEquals(lhs.preferOnDevice, rhs.preferOnDevice) && MessagesPigeonInternal.deepEquals(lhs.partialResults, rhs.partialResults)
+    return MessagesPigeonInternal.deepEquals(lhs.localeId, rhs.localeId) && MessagesPigeonInternal.deepEquals(lhs.preferOnDevice, rhs.preferOnDevice) && MessagesPigeonInternal.deepEquals(lhs.partialResults, rhs.partialResults) && MessagesPigeonInternal.deepEquals(lhs.contextualPhrases, rhs.contextualPhrases) && MessagesPigeonInternal.deepEquals(lhs.maxDurationMs, rhs.maxDurationMs)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -299,10 +310,12 @@ struct ListenOptions: Hashable, CustomStringConvertible {
     MessagesPigeonInternal.deepHash(value: localeId, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: preferOnDevice, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: partialResults, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: contextualPhrases, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: maxDurationMs, hasher: &hasher)
   }
 
   public var description: String {
-    return "ListenOptions(localeId: \(String(describing: localeId)), preferOnDevice: \(String(describing: preferOnDevice)), partialResults: \(String(describing: partialResults)))"
+    return "ListenOptions(localeId: \(String(describing: localeId)), preferOnDevice: \(String(describing: preferOnDevice)), partialResults: \(String(describing: partialResults)), contextualPhrases: \(String(describing: contextualPhrases)), maxDurationMs: \(String(describing: maxDurationMs)))"
   }
 }
 
@@ -388,7 +401,7 @@ struct SpeechLevel: SpeechEvent, Hashable, CustomStringConvertible {
   }
 }
 
-/// Best guess so far; replaced by later partials and by the final result.
+/// Best guess for the current segment; replaced by later partials.
 ///
 /// Generated class from Pigeon that represents data sent in messages.
 struct SpeechPartial: SpeechEvent, Hashable, CustomStringConvertible {
@@ -425,6 +438,47 @@ struct SpeechPartial: SpeechEvent, Hashable, CustomStringConvertible {
   }
 }
 
+/// A finished stretch of speech. The session goes on listening:
+/// pauses do not end it. Dart joins segments and decides when to stop.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct SpeechSegment: SpeechEvent, Hashable, CustomStringConvertible {
+  var text: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> SpeechSegment? {
+    let text = pigeonVar_list[0] as! String
+
+    return SpeechSegment(
+      text: text
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      text
+    ]
+  }
+  static func == (lhs: SpeechSegment, rhs: SpeechSegment) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.text, rhs.text)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("SpeechSegment")
+    MessagesPigeonInternal.deepHash(value: text, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "SpeechSegment(text: \(String(describing: text)))"
+  }
+}
+
+/// Text of the last segment after a stop (may be empty when everything
+/// already arrived as [SpeechSegment]s).
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct SpeechFinal: SpeechEvent, Hashable, CustomStringConvertible {
   var text: String
@@ -564,10 +618,12 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
     case 135:
       return SpeechPartial.fromList(self.readValue() as! [Any?])
     case 136:
-      return SpeechFinal.fromList(self.readValue() as! [Any?])
+      return SpeechSegment.fromList(self.readValue() as! [Any?])
     case 137:
-      return SpeechFailure.fromList(self.readValue() as! [Any?])
+      return SpeechFinal.fromList(self.readValue() as! [Any?])
     case 138:
+      return SpeechFailure.fromList(self.readValue() as! [Any?])
+    case 139:
       return SpeechEnded.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -598,14 +654,17 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? SpeechPartial {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechFinal {
+    } else if let value = value as? SpeechSegment {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechFailure {
+    } else if let value = value as? SpeechFinal {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? SpeechEnded {
+    } else if let value = value as? SpeechFailure {
       super.writeByte(138)
+      super.writeValue(value.toList())
+    } else if let value = value as? SpeechEnded {
+      super.writeByte(139)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -638,6 +697,8 @@ protocol TiqSpeechHostApi {
   /// Opens this app's page in the system Settings app.
   func openAppSettings() throws
   /// Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents].
+  /// The session listens through pauses until [stopListening], [cancel]
+  /// or the max duration.
   func startListening(options: ListenOptions) throws
   /// Stops recording and asks for the final result.
   func stopListening() throws
@@ -709,6 +770,8 @@ class TiqSpeechHostApiSetup {
       openAppSettingsChannel.setMessageHandler(nil)
     }
     /// Starts a session. Results arrive on [TiqSpeechEventApi.speechEvents].
+    /// The session listens through pauses until [stopListening], [cancel]
+    /// or the max duration.
     let startListeningChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.tiq_speech.TiqSpeechHostApi.startListening\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startListeningChannel.setMessageHandler { message, reply in
