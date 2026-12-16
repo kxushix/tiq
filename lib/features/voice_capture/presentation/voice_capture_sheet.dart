@@ -395,6 +395,8 @@ class _Actions extends StatelessWidget {
     final caption = switch (state.status) {
       VoiceCaptureStatus.listening when state.isPausing =>
         'Still listening… tap ■ when done',
+      VoiceCaptureStatus.listening when state.noisy =>
+        'Noisy here: hold the phone close and speak up',
       VoiceCaptureStatus.listening => 'Tap to stop',
       VoiceCaptureStatus.preparing => '',
       VoiceCaptureStatus.finishing => '',

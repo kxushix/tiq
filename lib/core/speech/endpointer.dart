@@ -14,7 +14,6 @@ class Endpointer {
     this.completePause = const Duration(milliseconds: 2000),
     this.incompletePause = const Duration(milliseconds: 4000),
     this.noSpeechTimeout = const Duration(seconds: 8),
-    this.voiceLevel = 0.5,
   });
 
   /// Silence that ends a sentence that sounds finished.
@@ -25,10 +24,6 @@ class Endpointer {
 
   /// Silence that ends a session in which nothing was said.
   final Duration noSpeechTimeout;
-
-  /// Mic level (0–1) at or above which we treat the user as speaking,
-  /// even before the recogniser shows new words.
-  final double voiceLevel;
 
   Duration requiredSilence(String textSoFar) {
     if (textSoFar.trim().isEmpty) return noSpeechTimeout;

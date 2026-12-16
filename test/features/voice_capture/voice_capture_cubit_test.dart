@@ -19,6 +19,63 @@ void main() {
 
   Future<void> flush() => Future<void>.delayed(Duration.zero);
 
+  group('background noise', () {
+    late DateTime now;
+    late VoiceCaptureCubit c;
+
+    setUp(() async {
+      now = DateTime(2026, 12, 16, 18);
+      c = VoiceCaptureCubit(
+        speech,
+        clock: () => now,
+        tickInterval: const Duration(hours: 1),
+      );
+      await c.start();
+      speech.emit(SpeechStarted(onDevice: false));
+      await flush();
+    });
+    tearDown(() => c.close());
+
+    Future<void> level(double v, {int times = 1}) async {
+      for (var i = 0; i < times; i++) {
+        now = now.add(const Duration(milliseconds: 50));
+        speech.emit(SpeechLevel(level: v));
+      }
+      await flush();
+    }
+
+    test('traffic after the user finishes does not keep tiQ waiting', () async {
+      await level(0.05, times: 10);
+      await level(0.9, times: 10); // user speaks
+      speech.emit(
+        SpeechPartial(text: 'remind me to call Rahul tomorrow at 10'),
+      );
+      await flush();
+      await level(0.55, times: 60); // 3 s of traffic, no user voice
+      c.tick();
+      await flush();
+      expect(c.state.status, VoiceCaptureStatus.finishing);
+    });
+
+    test('a segment heard without the user is dropped', () async {
+      await level(0.9, times: 5);
+      speech.emit(SpeechSegment(text: 'remind me to call Rahul'));
+      await flush();
+      await level(0.05, times: 20);
+      await level(0.35, times: 10); // someone talking far away
+      speech.emit(SpeechSegment(text: 'are you coming to the party'));
+      await flush();
+      expect(c.state.liveText, isNot(contains('party')));
+    });
+
+    test('the first segment is kept even when the user is quiet', () async {
+      await level(0.05, times: 10);
+      speech.emit(SpeechSegment(text: 'buy milk'));
+      await flush();
+      expect(c.state.liveText.toLowerCase(), contains('buy milk'));
+    });
+  });
+
   group('start watchdog', () {
     test('shows an error when the recogniser never starts', () {
       fakeAsync((async) {

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/logging/log.dart';
 import '../../../../core/speech/endpointer.dart';
+import '../../../../core/speech/voice_gate.dart';
 import '../../../../core/speech/speech_service.dart';
 import '../../../../core/speech/transcript_formatter.dart';
 import 'voice_capture_state.dart';
@@ -37,6 +38,10 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
 
   /// Words of the stretch being spoken now.
   String _partial = '';
+
+  /// Separates the user's voice from background sound. New per session.
+  VoiceGate _gate = VoiceGate();
+  int _levelSamples = 0;
 
   DateTime _lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _sessionStart = DateTime.fromMillisecondsSinceEpoch(0);
@@ -183,25 +188,64 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
         );
       case SpeechLevel(:final level):
         if (s.status != VoiceCaptureStatus.listening) return;
-        if (level >= _endpointer.voiceLevel) _lastActivity = _now();
-        emit(s.copyWith(level: level));
+        // Only the user's own voice holds the session open: background
+        // sound (traffic, other people) does not reset the pause timer.
+        final voice = _gate.onLevel(level, _now());
+        if (voice) _lastActivity = _now();
+        // About once a second: the numbers to tune the gate with.
+        if (++_levelSamples % 20 == 0) {
+          Log.d(
+            _area,
+            'mic ${level.toStringAsFixed(2)} · floor ${_gate.noiseFloor.toStringAsFixed(2)} · '
+            'peak ${_gate.peak.toStringAsFixed(2)} · ${voice ? 'YOU' : 'background'}',
+          );
+        }
+        final noisy = _gate.isNoisy;
+        if (noisy != s.noisy) {
+          (noisy ? Log.w : Log.i)(
+            _area,
+            noisy
+                ? 'Noisy place (floor ${_gate.noiseFloor.toStringAsFixed(2)}): only near voice counts'
+                : 'Background is quiet again',
+          );
+        }
+        emit(s.copyWith(level: level, noisy: noisy));
       case SpeechPartial(:final text):
-        Log.d(_area, 'partial: "$text"');
         _partial = text;
-        _lastActivity = _now();
-        emit(s.copyWith(liveText: _liveText, pauseProgress: 0));
+        if (_gate.textIsUsers(_now())) {
+          Log.d(_area, 'partial: "$text"');
+          _lastActivity = _now();
+          emit(s.copyWith(liveText: _liveText, pauseProgress: 0));
+        } else {
+          // Shown, but does not keep the session open.
+          Log.d(_area, 'partial without near voice (background?): "$text"');
+          emit(s.copyWith(liveText: _liveText));
+        }
       case SpeechSegment(:final text):
+        if (_isBackground()) {
+          Log.w(_area, 'Dropped segment heard without your voice: "$text"');
+          _partial = '';
+          _gate.startSegment();
+          emit(s.copyWith(liveText: _liveText));
+          return;
+        }
         Log.i(_area, 'Segment ${_segments.length + 1} after pause: "$text"');
         _segments.add(text);
         _partial = '';
-        _lastActivity = _now();
+        _gate.startSegment();
+        if (_gate.textIsUsers(_now())) _lastActivity = _now();
         emit(s.copyWith(liveText: _liveText, pauseProgress: 0));
       case SpeechFinal(:final text, :final confidence):
         Log.d(
           _area,
           'final: "$text"${confidence == null ? '' : ' (confidence ${confidence.toStringAsFixed(2)})'}',
         );
-        _partial = text;
+        if (text.trim().isNotEmpty && _isBackground()) {
+          Log.w(_area, 'Dropped last words heard without your voice: "$text"');
+          _partial = '';
+        } else {
+          _partial = text;
+        }
         _finish();
       case SpeechFailure(:final code, :final message):
         final soft =
@@ -286,7 +330,14 @@ class VoiceCaptureCubit extends Cubit<VoiceCaptureState> {
     );
   }
 
+  /// A segment with no near voice at all, after the user already spoke,
+  /// is someone else talking. The first segment is always kept: a quiet
+  /// user is better than an empty result.
+  bool _isBackground() => _segments.isNotEmpty && !_gate.voiceInSegment;
+
   void _resetSession() {
+    _gate = VoiceGate();
+    _levelSamples = 0;
     _startGuard?.cancel();
     _stopTicker();
     _segments.clear();

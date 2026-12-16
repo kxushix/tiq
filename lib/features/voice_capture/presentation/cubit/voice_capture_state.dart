@@ -29,6 +29,7 @@ class VoiceCaptureState {
     this.level = 0,
     this.pauseProgress = 0,
     this.onDevice = false,
+    this.noisy = false,
     this.errorCode,
     this.permission,
   });
@@ -54,6 +55,10 @@ class VoiceCaptureState {
   /// True when recognition runs fully on the phone.
   final bool onDevice;
 
+  /// Loud steady background sound; the sheet suggests holding the
+  /// phone closer.
+  final bool noisy;
+
   final SpeechErrorCode? errorCode;
   final SpeechPermission? permission;
 
@@ -68,6 +73,7 @@ class VoiceCaptureState {
     double? level,
     double? pauseProgress,
     bool? onDevice,
+    bool? noisy,
     SpeechErrorCode? errorCode,
     SpeechPermission? permission,
   }) {
@@ -78,6 +84,7 @@ class VoiceCaptureState {
       level: level ?? this.level,
       pauseProgress: pauseProgress ?? this.pauseProgress,
       onDevice: onDevice ?? this.onDevice,
+      noisy: noisy ?? this.noisy,
       errorCode: errorCode ?? this.errorCode,
       permission: permission ?? this.permission,
     );
