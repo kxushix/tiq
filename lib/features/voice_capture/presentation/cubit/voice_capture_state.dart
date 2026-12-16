@@ -1,0 +1,75 @@
+import '../../../../core/speech/speech_service.dart';
+
+enum VoiceCaptureStatus {
+  /// Nothing happening; the mic button is ready.
+  idle,
+
+  /// Checking or asking for permission, or waiting for the mic to open.
+  preparing,
+
+  /// The mic is open and words stream in.
+  listening,
+
+  /// The user tapped stop; waiting for the final text.
+  finishing,
+
+  /// Final text is ready to edit and save.
+  result,
+
+  /// Permission is missing; [VoiceCaptureState.permission] says which way.
+  permissionDenied,
+  error,
+}
+
+class VoiceCaptureState {
+  const VoiceCaptureState({
+    this.status = VoiceCaptureStatus.idle,
+    this.liveText = '',
+    this.resultText = '',
+    this.level = 0,
+    this.onDevice = false,
+    this.errorCode,
+    this.permission,
+  });
+
+  final VoiceCaptureStatus status;
+
+  /// Words heard so far (partial results).
+  final String liveText;
+
+  /// The final, formatted text.
+  final String resultText;
+
+  /// Microphone loudness, 0–1, for the animation.
+  final double level;
+
+  /// True when recognition runs fully on the phone.
+  final bool onDevice;
+
+  final SpeechErrorCode? errorCode;
+  final SpeechPermission? permission;
+
+  bool get isRecording =>
+      status == VoiceCaptureStatus.listening ||
+      status == VoiceCaptureStatus.preparing;
+
+  VoiceCaptureState copyWith({
+    VoiceCaptureStatus? status,
+    String? liveText,
+    String? resultText,
+    double? level,
+    bool? onDevice,
+    SpeechErrorCode? errorCode,
+    SpeechPermission? permission,
+  }) {
+    return VoiceCaptureState(
+      status: status ?? this.status,
+      liveText: liveText ?? this.liveText,
+      resultText: resultText ?? this.resultText,
+      level: level ?? this.level,
+      onDevice: onDevice ?? this.onDevice,
+      errorCode: errorCode ?? this.errorCode,
+      permission: permission ?? this.permission,
+    );
+  }
+}
