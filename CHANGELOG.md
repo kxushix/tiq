@@ -2,6 +2,9 @@
 
 One entry per branch, newest first. Add yours before you ask to push.
 
+## feat/design-tokens
+- One file for all colours, fonts and text styles: `lib/brand/tiq_theme.dart`. It replaces 22 inline text styles and 7 hard-coded greys. The look did not change.
+
 ## fix/single-splash-screen
 - One screen at launch: the native splash images are rendered from the `TiqLogo` painter, so they match the Flutter splash exactly. Android 12+ logo was 164.5 dp, now 168 dp.
 - Android: the window behind Flutter is ink, not white (no white flash in light mode).

@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../brand/tiq_brand.dart';
+import '../../../brand/tiq_theme.dart';
 import '../../../core/logging/log.dart';
 import '../../../core/nlu/command_parser.dart';
 import '../../../core/speech/speech_service.dart';
@@ -125,7 +125,7 @@ class _Handle extends StatelessWidget {
       width: 40,
       height: 4,
       decoration: BoxDecoration(
-        color: const Color(0xFF3A3A3E),
+        color: TiqColors.outline,
         borderRadius: BorderRadius.circular(2),
       ),
     ),
@@ -156,17 +156,7 @@ class _Header extends StatelessWidget {
             state.status == VoiceCaptureStatus.result);
     return Row(
       children: [
-        Expanded(
-          child: Text(
-            _title,
-            style: const TextStyle(
-              color: TiqColors.muted,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
+        Expanded(child: Text(_title, style: TiqText.label)),
         if (showOnDevice)
           const Tooltip(
             message: 'Your voice is processed on this phone.',
@@ -175,10 +165,7 @@ class _Header extends StatelessWidget {
               children: [
                 Icon(Icons.lock_outline, size: 14, color: TiqColors.muted),
                 SizedBox(width: 4),
-                Text(
-                  'On device',
-                  style: TextStyle(color: TiqColors.muted, fontSize: 12),
-                ),
+                Text('On device', style: TiqText.footnote),
               ],
             ),
           ),
@@ -199,20 +186,8 @@ class _Body extends StatelessWidget {
   final TextEditingController editor;
   final ValueChanged<String> onEdited;
 
-  static const _big = TextStyle(
-    color: TiqColors.paper,
-    fontSize: 24,
-    height: 1.3,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
-  );
-  static const _hint = TextStyle(
-    color: Color(0xFF5C5C62),
-    fontSize: 24,
-    height: 1.3,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
-  );
+  static const _big = TiqText.transcript;
+  static final _hint = TiqText.transcript.copyWith(color: TiqColors.faint);
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +213,7 @@ class _Body extends StatelessWidget {
                     border: InputBorder.none,
                     isCollapsed: true,
                     helperText: 'Tap the text to edit it.',
-                    helperStyle: TextStyle(color: TiqColors.muted),
+                    helperStyle: TiqText.footnote,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -313,16 +288,7 @@ class _Message extends StatelessWidget {
       children: [
         Icon(icon, color: TiqColors.red),
         const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              color: TiqColors.paper,
-              fontSize: 16,
-              height: 1.4,
-            ),
-          ),
-        ),
+        Expanded(child: Text(text, style: TiqText.body)),
       ],
     );
   }
@@ -348,7 +314,7 @@ class _Actions extends StatelessWidget {
               label: const Text('Speak again'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: TiqColors.paper,
-                side: const BorderSide(color: Color(0xFF3A3A3E)),
+                side: const BorderSide(color: TiqColors.outline),
                 minimumSize: const Size.fromHeight(52),
                 shape: const StadiumBorder(),
               ),
@@ -363,10 +329,7 @@ class _Actions extends StatelessWidget {
                 foregroundColor: TiqColors.paper,
                 minimumSize: const Size.fromHeight(52),
                 shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                textStyle: TiqText.button,
               ),
               child: const Text('Save'),
             ),
@@ -417,7 +380,7 @@ class _Actions extends StatelessWidget {
                 value: value,
                 minHeight: 2,
                 color: TiqColors.red,
-                backgroundColor: const Color(0xFF2A2A2E),
+                backgroundColor: TiqColors.raised,
                 borderRadius: BorderRadius.circular(1),
               ),
             ),
@@ -431,13 +394,7 @@ class _Actions extends StatelessWidget {
           onPressed: cubit.toggle,
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 18,
-          child: Text(
-            caption,
-            style: const TextStyle(color: TiqColors.muted, fontSize: 13),
-          ),
-        ),
+        SizedBox(height: 18, child: Text(caption, style: TiqText.caption)),
       ],
     );
   }

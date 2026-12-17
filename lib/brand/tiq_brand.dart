@@ -2,14 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Brand colours for tiQ.
-abstract final class TiqColors {
-  static const ink = Color(0xFF0B0B0C);
-  static const paper = Color(0xFFFFFFFF);
-  static const red = Color(0xFFE5202E);
-  static const muted = Color(0xFF8A8A8F);
-  static const surface = Color(0xFF161618);
-}
+import 'tiq_theme.dart';
 
 abstract final class TiqBrand {
   static const name = 'tiQ';

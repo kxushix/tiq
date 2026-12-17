@@ -22,13 +22,14 @@ Read `CONTEXT.md` first. These rules apply to every task.
 11. Build small reusable widgets and pure functions. Keep logic out of widgets: UI → Cubit → service.
 12. Strict types. No `dynamic`, no `!` without a reason, no silent `catch`. Every error is handled or logged with `Log.e`.
 13. Every input can be wrong: empty, null, very long, wrong locale, no permission, offline. Handle each case.
-14. Use the central logger (`lib/core/logging/log.dart`) for important steps. Never use `print`.
-15. Money is integer paise. Time comes from an injected clock, so tests can control it.
+14. **Design tokens only:** every colour, font and text style comes from `lib/brand/tiq_theme.dart` (`TiqColors`, `TiqFonts`, `TiqText`, `TiqTheme`). No `Color(0x…)` and no `TextStyle` with its own size or weight in widgets. Need a new style? Add it there first.
+15. Use the central logger (`lib/core/logging/log.dart`) for important steps. Never use `print`.
+16. Money is integer paise. Time comes from an injected clock, so tests can control it.
 
 ## Done means
-16. `fvm flutter analyze` shows no issues, and `fvm flutter test` passes. Use `fvm` for every Flutter and Dart command.
-17. **Test on iOS and Android, always both.** Both must build: `fvm flutter build apk --debug` and `fvm flutter build ios --simulator --debug`. Run the changed flow on an Android device/emulator and on an iOS device/simulator. A change to native code (Kotlin or Swift) needs the same fix and the same check on the other platform. If a platform could not be tested, say so in the report.
-18. New logic has tests. A bug fix starts with a failing test.
-19. **After writing code, run the `app-breaker` agent** (`.claude/agents/app-breaker.md`) on the change. Fix what it finds, and keep its failing cases as tests.
-20. Update `CHANGELOG.md` for every branch. Update `CONTEXT.md` when the architecture, status or a decision changes. Keep both short.
-21. Report the result honestly: what was tested, what was not, and what still fails.
+17. `fvm flutter analyze` shows no issues, and `fvm flutter test` passes. Use `fvm` for every Flutter and Dart command.
+18. **Test on iOS and Android, always both.** Both must build: `fvm flutter build apk --debug` and `fvm flutter build ios --simulator --debug`. Run the changed flow on an Android device/emulator and on an iOS device/simulator. A change to native code (Kotlin or Swift) needs the same fix and the same check on the other platform. If a platform could not be tested, say so in the report.
+19. New logic has tests. A bug fix starts with a failing test.
+20. **After writing code, run the `app-breaker` agent** (`.claude/agents/app-breaker.md`) on the change. Fix what it finds, and keep its failing cases as tests.
+21. Update `CHANGELOG.md` for every branch. Update `CONTEXT.md` when the architecture, status or a decision changes. Keep both short.
+22. Report the result honestly: what was tested, what was not, and what still fails.

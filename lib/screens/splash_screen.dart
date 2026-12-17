@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../brand/tiq_brand.dart';
+import '../brand/tiq_theme.dart';
 import 'home_screen.dart';
 import '../core/logging/log.dart';
 
@@ -146,11 +147,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-const _taglineStyle = TextStyle(
-  color: TiqColors.paper,
-  fontSize: 17,
-  fontWeight: FontWeight.w500,
-  letterSpacing: 0.4,
+const _taglineStyle = TiqText.tagline;
+final _periodStyle = TiqText.tagline.copyWith(
+  color: TiqColors.red,
+  fontWeight: TiqFonts.heavy,
+  letterSpacing: 0,
 );
 
 /// A word that rises up from behind an invisible line (masked reveal).
@@ -189,14 +190,7 @@ class _Period extends StatelessWidget {
     return ScaleTransition(
       scale: animation,
       alignment: const Alignment(0, 0.6),
-      child: const Text(
-        '.',
-        style: TextStyle(
-          color: TiqColors.red,
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
+      child: Text('.', style: _periodStyle),
     );
   }
 }

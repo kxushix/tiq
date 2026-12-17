@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../brand/tiq_brand.dart';
+import '../../../../brand/tiq_theme.dart';
 import '../../../../core/nlu/command.dart';
 import '../../../../core/nlu/command_describer.dart';
 import '../../../../core/nlu/command_parser.dart';
@@ -24,21 +24,13 @@ class UnderstoodPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'TIQ UNDERSTOOD',
-          style: TextStyle(
-            color: TiqColors.muted,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-          ),
-        ),
+        const Text('TIQ UNDERSTOOD', style: TiqText.overline),
         const SizedBox(height: 8),
         for (final p in parsed) _Line(parsed: p, now: at),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Preview only: alarms, reminders and expenses are not saved yet.',
-          style: TextStyle(color: Color(0xFF5C5C62), fontSize: 12),
+          style: TiqText.footnote.copyWith(color: TiqColors.faint),
         ),
       ],
     );
@@ -66,7 +58,7 @@ class _Line extends StatelessWidget {
           border: Border.all(
             color: isQuestion
                 ? TiqColors.red.withValues(alpha: 0.5)
-                : const Color(0xFF2A2A2E),
+                : TiqColors.raised,
           ),
         ),
         child: Row(
@@ -86,22 +78,12 @@ class _Line extends StatelessWidget {
                     isQuestion
                         ? parsed.question!
                         : CommandDescriber.describe(command, now),
-                    style: const TextStyle(
-                      color: TiqColors.paper,
-                      fontSize: 14,
-                      height: 1.35,
-                    ),
+                    style: TiqText.small,
                   ),
                   for (final a in parsed.assumptions)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        a,
-                        style: const TextStyle(
-                          color: TiqColors.muted,
-                          fontSize: 12,
-                        ),
-                      ),
+                      child: Text(a, style: TiqText.footnote),
                     ),
                 ],
               ),

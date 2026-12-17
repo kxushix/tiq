@@ -22,7 +22,8 @@ voice → tiq_speech (native) → VoiceCaptureCubit (pauses, VoiceGate, Endpoint
 | `lib/core/nlu/` | `Command` types, `Normalizer`, `TimeParser`, `Vocabulary`, `CommandParser`, `CommandDescriber` |
 | `lib/core/logging/` | `Log.d/i/s/w/e`, `TiqBlocObserver` |
 | `lib/features/voice_capture/` | Voice sheet, Cubit, "tiQ understood" panel |
-| `lib/brand/`, `lib/screens/` | Logo painter, splash, home |
+| `lib/brand/tiq_theme.dart` | **Design tokens:** all colours, fonts, text styles, `ThemeData` |
+| `lib/brand/tiq_brand.dart`, `lib/screens/` | Logo painter, splash, home |
 | `test/core/nlu/command_parser_golden_test.dart` | Sentence → expected result. Add real failures here first. |
 
 ## Decisions

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'brand/tiq_brand.dart';
+import 'brand/tiq_theme.dart';
 import 'core/logging/log.dart';
 import 'core/logging/tiq_bloc_observer.dart';
 import 'core/speech/speech_service.dart';
@@ -58,15 +59,7 @@ class TiqApp extends StatelessWidget {
       child: MaterialApp(
         title: TiqBrand.name,
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: TiqColors.ink,
-          colorScheme: const ColorScheme.dark(
-            primary: TiqColors.red,
-            surface: TiqColors.ink,
-            onSurface: TiqColors.paper,
-          ),
-        ),
+        theme: TiqTheme.dark,
         home: const SplashScreen(),
       ),
     );
