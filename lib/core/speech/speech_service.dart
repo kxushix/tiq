@@ -1,5 +1,7 @@
 import 'package:tiq_speech/tiq_speech.dart';
 
+import '../logging/log.dart';
+
 export 'package:tiq_speech/tiq_speech.dart'
     show
         SpeechCapabilities,
@@ -76,30 +78,60 @@ class NativeSpeechService implements SpeechService {
   Stream<SpeechEvent> get events => _speech.events;
 
   @override
-  Future<SpeechCapabilities> capabilities() =>
-      _speech.capabilities(localeId: localeId);
+  Future<SpeechCapabilities> capabilities() async {
+    final c = await _speech.capabilities(localeId: localeId);
+    Log.i(
+      'Speech',
+      'Capabilities: available=${c.available}, onDevice=${c.onDeviceAvailable}, locale=${c.localeId}',
+    );
+    return c;
+  }
 
   @override
   Future<SpeechPermission> checkPermission() => _speech.checkPermission();
 
   @override
-  Future<SpeechPermission> requestPermission() => _speech.requestPermission();
+  Future<SpeechPermission> requestPermission() async {
+    final p = await _speech.requestPermission();
+    (p == SpeechPermission.granted ? Log.s : Log.w)(
+      'Speech',
+      'Permission answer: ${p.name}',
+    );
+    return p;
+  }
 
   @override
   Future<void> openAppSettings() => _speech.openAppSettings();
 
   @override
-  Future<void> start() => _speech.start(
-    ListenOptions(
-      localeId: localeId,
-      contextualPhrases: contextualPhrases,
-      maxDurationMs: maxDuration.inMilliseconds,
-    ),
-  );
+  Future<void> start() async {
+    Log.d(
+      'Speech',
+      'start(locale: ${localeId ?? 'system'}, max: ${maxDuration.inSeconds}s, ${contextualPhrases.length} hint phrases)',
+    );
+    try {
+      await _speech.start(
+        ListenOptions(
+          localeId: localeId,
+          contextualPhrases: contextualPhrases,
+          maxDurationMs: maxDuration.inMilliseconds,
+        ),
+      );
+    } catch (e, st) {
+      Log.e('Speech', 'Native start failed', e, st);
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> stop() => _speech.stop();
+  Future<void> stop() {
+    Log.d('Speech', 'stop()');
+    return _speech.stop();
+  }
 
   @override
-  Future<void> cancel() => _speech.cancel();
+  Future<void> cancel() {
+    Log.d('Speech', 'cancel()');
+    return _speech.cancel();
+  }
 }

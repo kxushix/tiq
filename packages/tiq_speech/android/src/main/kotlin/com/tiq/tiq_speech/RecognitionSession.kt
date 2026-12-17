@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 
 /**
  * One tap-to-talk session on top of [SpeechRecognizer] that survives pauses.
@@ -41,7 +42,11 @@ internal class RecognitionSession(
     private var restartsWithoutText = 0
     private var lastLevelAt = 0L
 
+    /** Fires when a recogniser never says it is ready (seen with on-device packs). */
+    private val startWatchdog = Runnable { onStartTimeout() }
+
     fun start() {
+        Log.i(TAG, "Session start: preferOnDevice=${options.preferOnDevice}, locale=${options.localeId ?: "system"}, sdk=${Build.VERSION.SDK_INT}")
         begin(options.preferOnDevice)
         val max = options.maxDurationMs ?: DEFAULT_MAX_DURATION_MS
         main.postDelayed({ stop() }, max)
@@ -51,6 +56,7 @@ internal class RecognitionSession(
     fun stop() {
         if (finished || stopRequested) return
         stopRequested = true
+        Log.i(TAG, "stop() requested")
         recognizer?.stopListening()
         // Some OEM recognisers never answer a stop. Do not hang the UI.
         // Between segments there may be nothing pending, so wait less.
@@ -61,6 +67,7 @@ internal class RecognitionSession(
     /** Ends recording and drops the result. */
     fun cancel() {
         if (finished) return
+        Log.i(TAG, "cancel()")
         recognizer?.cancel()
         finish()
     }
@@ -74,7 +81,25 @@ internal class RecognitionSession(
         }
         recognizer = r
         r.setRecognitionListener(this)
+        Log.i(TAG, "Starting ${if (onDevice) "on-device" else "system"} recogniser")
         r.startListening(buildIntent())
+        main.removeCallbacks(startWatchdog)
+        main.postDelayed(startWatchdog, START_TIMEOUT_MS)
+    }
+
+    private fun onStartTimeout() {
+        if (started || finished) return
+        if (onDevice && !fellBack) {
+            Log.w(TAG, "On-device recogniser silent for ${START_TIMEOUT_MS} ms; falling back to system recogniser")
+            fellBack = true
+            destroyRecognizer()
+            begin(preferOnDevice = false)
+            return
+        }
+        Log.e(TAG, "Recogniser never became ready; giving up")
+        recognizer?.cancel()
+        emit(SpeechFailure(SpeechErrorCode.NOT_AVAILABLE, "The speech recogniser did not start."))
+        finish()
     }
 
     private fun buildIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -129,6 +154,8 @@ internal class RecognitionSession(
     override fun onReadyForSpeech(params: Bundle?) {
         if (started) return
         started = true
+        main.removeCallbacks(startWatchdog)
+        Log.i(TAG, "Ready for speech (${if (onDevice) "on-device" else "system"})")
         emit(SpeechStarted(onDevice))
     }
 
@@ -151,6 +178,7 @@ internal class RecognitionSession(
     override fun onResults(results: Bundle?) {
         if (finished) return
         val text = results.firstText()?.takeIf { it.isNotBlank() } ?: lastPartial
+        Log.d(TAG, "onResults (stopRequested=$stopRequested): \"$text\"")
         if (!stopRequested) {
             // The recogniser ended on a pause, not because the user is done.
             commitSegment(text)
@@ -167,6 +195,7 @@ internal class RecognitionSession(
 
     override fun onError(error: Int) {
         if (finished) return
+        Log.w(TAG, "onError $error (${mapError(error)}), started=$started, stopRequested=$stopRequested, hadSegments=$hadSegments")
 
         if (stopRequested) {
             finishAfterStop()
@@ -176,6 +205,8 @@ internal class RecognitionSession(
         // On-device pack missing for this language: retry once with the
         // default system recogniser before reporting anything.
         if (onDevice && !fellBack && !hadSegments && lastPartial.isEmpty() && error in FALLBACK_ERRORS) {
+            Log.w(TAG, "On-device failed with $error; falling back to system recogniser")
+            main.removeCallbacks(startWatchdog)
             fellBack = true
             destroyRecognizer()
             begin(preferOnDevice = false)
@@ -230,6 +261,7 @@ internal class RecognitionSession(
     }
 
     private fun fail(error: Int) {
+        Log.e(TAG, "Failing session with Android error $error")
         emit(SpeechFailure(mapError(error), "Android SpeechRecognizer error $error"))
         finish()
     }
@@ -237,6 +269,7 @@ internal class RecognitionSession(
     private fun finish() {
         if (finished) return
         finished = true
+        Log.i(TAG, "Session finished")
         main.removeCallbacksAndMessages(null)
         // Destroying inside a listener callback crashes some recognisers.
         main.post { destroyRecognizer() }
@@ -270,6 +303,8 @@ internal class RecognitionSession(
     }
 
     private companion object {
+        const val TAG = "tiQ"
+        const val START_TIMEOUT_MS = 3000L
         const val DEFAULT_MAX_DURATION_MS = 60_000L
         const val STOP_TIMEOUT_MS = 3000L
         const val SHORT_STOP_TIMEOUT_MS = 700L

@@ -76,6 +76,14 @@ final class SpeechSession {
     onDevice = options.preferOnDevice && recognizer.supportsOnDeviceRecognition
 
     let input = engine.inputNode
+    // Apple's voice processing: noise suppression and automatic gain, the
+    // same path FaceTime uses. Must be set before the format is read.
+    // Not fatal if a device or route does not support it.
+    do {
+      try input.setVoiceProcessingEnabled(true)
+    } catch {
+      NSLog("[tiQ] Voice processing unavailable: \(error.localizedDescription)")
+    }
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw SessionError.noAudioInput }
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand/tiq_brand.dart';
 import 'home_screen.dart';
+import '../core/logging/log.dart';
 
 /// Picks up where the native splash ends: the logo sits in the same place
 /// and size, the red dot pulses, then the tagline rises in word by word
@@ -73,6 +74,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _goHome() {
     if (!mounted) return;
+    Log.i('Splash', 'Done, opening home');
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 700),
