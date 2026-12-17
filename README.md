@@ -24,7 +24,13 @@ After a change to native code (`packages/tiq_speech`), stop the app and run it a
 ```sh
 fvm flutter analyze    # strict mode, must show no issues
 fvm flutter test       # unit, widget and parser golden tests
+
+# Every change is checked on both platforms
+fvm flutter build apk --debug
+fvm flutter build ios --simulator --debug
 ```
+
+Run the changed flow on both an Android device and an iOS device or simulator (`fvm flutter devices` lists them).
 
 - **Parser golden set:** `test/core/nlu/command_parser_golden_test.dart`. Add each sentence that tiQ gets wrong here first, then fix the parser.
 - **Break tests:** `test/break/`, written by the `app-breaker` agent.
