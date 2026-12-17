@@ -7,7 +7,7 @@ One entry per branch, newest first. Add yours before you ask to push.
 - Central logger `Log.*`: red `[tiQ]` tag, one colour per level. Uncaught errors are logged.
 - Fix: Android voice capture stuck on "Getting ready" (on-device recogniser silent). Added a 3 s fallback and a 10 s guard.
 - Noise: background sound and far voices no longer keep listening open. Background segments are dropped. iOS noise suppression.
-- Strict analyzer rules. Added `CLAUDE.md`, `CONTEXT.md`, `CHANGELOG.md` and the `app-breaker` agent.
+- Strict analyzer rules. Added `CLAUDE.md`, `CONTEXT.md`, `CHANGELOG.md` and the `app-breaker` agent. README updated.
 
 ## feat/voice-to-text (PR #1, merged)
 - Native speech-to-text plugin `tiq_speech` (Android and iOS, no model). Tap to talk.
