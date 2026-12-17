@@ -30,6 +30,8 @@
 	<string>tiQ uses the microphone only after you tap the mic, to turn what you say into text.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>tiQ turns your voice into text. When your iPhone supports it, this happens on the device.</string>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

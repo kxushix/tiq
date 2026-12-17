@@ -11,6 +11,10 @@ import '../core/logging/log.dart';
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
+  /// Logo width in dp. The native splash images are rendered from this
+  /// (tool/render_splash_images_test.dart), so both splashes match exactly.
+  static const logoWidth = 168.0;
+
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
@@ -106,7 +110,8 @@ class _SplashScreenState extends State<SplashScreen>
               tag: 'tiq-logo',
               child: AnimatedBuilder(
                 animation: _dot,
-                builder: (_, _) => TiqLogo(width: 168, dot: _dotValue),
+                builder: (_, _) =>
+                    TiqLogo(width: SplashScreen.logoWidth, dot: _dotValue),
               ),
             ),
           ),

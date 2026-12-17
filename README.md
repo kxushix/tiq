@@ -49,8 +49,11 @@ The logo, app icons and splash images are in `assets/logo/` (SVG sources and PNG
 
 ```sh
 fvm dart run flutter_launcher_icons        # app icons
+fvm flutter test tool/render_splash_images_test.dart  # splash PNGs from the TiqLogo painter
 fvm dart run flutter_native_splash:create  # native splash
 ```
+
+The native splash images are rendered from the same painter as the Flutter splash, so the two are pixel-identical: the user sees one screen, not two. Do not edit them by hand. iOS caches the launch screen: delete and reinstall the app to see a change.
 
 ## Docs
 | File | Contents |

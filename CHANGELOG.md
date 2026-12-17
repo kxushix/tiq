@@ -2,6 +2,11 @@
 
 One entry per branch, newest first. Add yours before you ask to push.
 
+## fix/single-splash-screen
+- One screen at launch: the native splash images are rendered from the `TiqLogo` painter, so they match the Flutter splash exactly. Android 12+ logo was 164.5 dp, now 168 dp.
+- Android: the window behind Flutter is ink, not white (no white flash in light mode).
+- Light status bar icons on the native splash (iOS and Android), the same as in the app.
+
 ## feat/parser-logging-noise (open PR)
 - Offline command parser: alarms, reminders, tasks, events, expenses/income, habits, queries. Asks a question when a value is missing. "tiQ understood" preview in the voice sheet.
 - Central logger `Log.*`: red `[tiQ]` tag, one colour per level. Uncaught errors are logged.
