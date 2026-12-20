@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../brand/tiq_theme.dart';
+import '../../../core/db/capture_repository.dart';
+import '../../../core/db/tables.dart';
 import '../../../core/logging/log.dart';
 import '../../../core/nlu/command_parser.dart';
 import '../../../core/speech/speech_service.dart';
@@ -11,10 +13,10 @@ import 'cubit/voice_capture_state.dart';
 import 'widgets/understood_panel.dart';
 
 /// Opens the voice capture sheet and starts listening at once.
-/// Returns the saved text, or null when the user closes the sheet.
-Future<String?> showVoiceCaptureSheet(BuildContext context) {
+/// Returns what the user saved, or null when they close the sheet.
+Future<CaptureDraft?> showVoiceCaptureSheet(BuildContext context) {
   final speech = context.read<SpeechService>();
-  return showModalBottomSheet<String>(
+  return showModalBottomSheet<CaptureDraft>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -68,12 +70,21 @@ class _VoiceCaptureViewState extends State<VoiceCaptureView> {
   void _save() {
     final text = _editor.text.trim();
     if (text.isEmpty) return;
-    if (text != context.read<VoiceCaptureCubit>().state.resultText.trim()) {
+    final state = context.read<VoiceCaptureCubit>().state;
+    if (text != state.resultText.trim()) {
       Log.i('Voice', 'Saved with edits: "$text"');
     } else {
       Log.s('Voice', 'Saved');
     }
-    Navigator.of(context).pop(text);
+    Navigator.of(context).pop(
+      CaptureDraft(
+        // What the recogniser heard, joined across pauses, before edits.
+        rawText: state.liveText,
+        finalText: text,
+        input: CaptureInput.voice,
+        onDevice: state.onDevice,
+      ),
+    );
   }
 
   @override

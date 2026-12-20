@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'brand/tiq_brand.dart';
 import 'brand/tiq_theme.dart';
+import 'core/db/capture_repository.dart';
+import 'core/db/tiq_database.dart';
 import 'core/logging/log.dart';
 import 'core/logging/tiq_bloc_observer.dart';
 import 'core/speech/speech_service.dart';
@@ -47,15 +51,30 @@ void _setUpLogging() {
 }
 
 class TiqApp extends StatelessWidget {
-  const TiqApp({super.key, this.speechService});
+  const TiqApp({super.key, this.speechService, this.database});
 
   /// Overrides the native recogniser (used by tests).
   final SpeechService? speechService;
 
+  /// Overrides the on-device database (tests use one in memory).
+  final TiqDatabase? database;
+
   @override
   Widget build(BuildContext context) {
-    return RepositoryProvider<SpeechService>(
-      create: (_) => speechService ?? NativeSpeechService(),
+    return MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider<SpeechService>(
+          create: (_) => speechService ?? NativeSpeechService(),
+        ),
+        RepositoryProvider<TiqDatabase>(
+          create: (_) => database ?? TiqDatabase.onDevice(),
+          // Close only the database this app opened; a test closes its own.
+          dispose: database == null ? (db) => unawaited(db.close()) : null,
+        ),
+        RepositoryProvider<CaptureRepository>(
+          create: (context) => CaptureRepository(context.read<TiqDatabase>()),
+        ),
+      ],
       child: MaterialApp(
         title: TiqBrand.name,
         debugShowCheckedModeBanner: false,

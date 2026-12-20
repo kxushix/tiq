@@ -238,7 +238,7 @@ abstract final class TimeParser {
 
     // Times.
     final timeLead = r'(?:at |for |by |around |till |until )?';
-    // "morning 7", "evening at 6:30" (Hinglish order: "subah 7 baje")
+    // "morning 7", "evening at 6:30"
     take(
           '\\b($_pt) (?:at |around )?(\\d{1,2})(?::(\\d{2}))?(?: (am|pm))?\\b$_notQuantity',
           (x) {

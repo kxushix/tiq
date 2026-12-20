@@ -1,13 +1,28 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tiq/brand/tiq_brand.dart';
 import 'package:tiq/brand/tiq_theme.dart';
+import 'package:tiq/core/db/tiq_database.dart';
 import 'package:tiq/core/speech/speech_service.dart';
 import 'package:tiq/main.dart';
 import 'package:tiq/screens/home_screen.dart';
 
 import 'support/fake_speech_service.dart';
+
+/// A fresh database per test; the app closes it when the test ends.
+TiqDatabase _memoryDb() => TiqDatabase(NativeDatabase.memory());
+
+/// Removes the app before the test ends. Drift cleans up a closed live
+/// query on a zero-length timer, which must run inside the test.
+Future<void> _unmount(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  // The timer is made after the async close of the queue, so run time
+  // forward a little, twice.
+  await tester.pump(const Duration(milliseconds: 1));
+  await tester.pump(const Duration(milliseconds: 1));
+}
 
 Future<void> _pastSplash(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
@@ -16,7 +31,9 @@ Future<void> _pastSplash(WidgetTester tester) async {
 
 void main() {
   testWidgets('splash shows tagline, then opens home', (tester) async {
-    await tester.pumpWidget(TiqApp(speechService: FakeSpeechService()));
+    await tester.pumpWidget(
+      TiqApp(speechService: FakeSpeechService(), database: _memoryDb()),
+    );
     expect(find.byType(TiqLogo), findsOneWidget);
 
     // Tagline starts hidden, then animates in.
@@ -33,11 +50,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.bySemanticsLabel(TiqBrand.tagline), findsOneWidget);
+    await _unmount(tester);
   });
 
   testWidgets('tap mic, speak, edit and save into the queue', (tester) async {
     final speech = FakeSpeechService();
-    await tester.pumpWidget(TiqApp(speechService: speech));
+    await tester.pumpWidget(
+      TiqApp(speechService: speech, database: _memoryDb()),
+    );
     await _pastSplash(tester);
     expect(find.text('Your queue is empty.'), findsOneWidget);
 
@@ -77,13 +97,18 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Your queue is empty.'), findsNothing);
+    // Stored in the database, and shown with what tiQ understood.
+    expect(find.textContaining('Reminder · Call Rahul ·'), findsOneWidget);
+    await _unmount(tester);
   });
 
   testWidgets('permanently denied permission offers Settings', (tester) async {
     final speech = FakeSpeechService(
       permission: SpeechPermission.permanentlyDenied,
     );
-    await tester.pumpWidget(TiqApp(speechService: speech));
+    await tester.pumpWidget(
+      TiqApp(speechService: speech, database: _memoryDb()),
+    );
     await _pastSplash(tester);
 
     await tester.tap(find.bySemanticsLabel('Start listening'));
@@ -93,6 +118,7 @@ void main() {
     await tester.tap(find.text('Open Settings'));
     expect(speech.calls, contains('openAppSettings'));
     expect(speech.calls, isNot(contains('start')));
+    await _unmount(tester);
   });
 
   testWidgets('logo golden', (tester) async {

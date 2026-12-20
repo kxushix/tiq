@@ -5,22 +5,6 @@ import 'normalizer.dart';
 import 'time_parser.dart';
 import 'vocabulary.dart';
 
-enum Intent {
-  alarmCreate,
-  alarmCancel,
-  reminderCreate,
-  taskCreate,
-  taskComplete,
-  eventCreate,
-  expenseAdd,
-  incomeAdd,
-  querySpending,
-  queryPlan,
-  queryTasks,
-  habitDone,
-  unknown,
-}
-
 /// Rule-based understanding: text → typed [Command]s.
 ///
 /// Deterministic, offline and instant. It handles one or more requests in
@@ -28,6 +12,14 @@ enum Intent {
 /// than guess when something required is missing.
 class CommandParser {
   const CommandParser();
+
+  /// Stored with every interpretation. Raise it when the parser changes
+  /// what it understands, so old rows can be told apart.
+  static const version = 1;
+
+  /// The question for text tiQ cannot place at all.
+  static const notUnderstood =
+      'I am not sure what to do with that. Can you say it another way?';
 
   ///
   /// With [log], each step is written to the tiQ log. The live preview
@@ -145,6 +137,7 @@ class CommandParser {
       _ => c,
     };
     return ParsedCommand(
+      intent: p.intent,
       source: p.source,
       command: fixed,
       question: p.question,
@@ -202,7 +195,7 @@ class CommandParser {
       r'^(?:how much|how many|what|whats|which|show|list|tell me|do i|did i|am i|any)\b',
     );
     if (isQuestion) {
-      if (_has(s, r'\b(?:spend|spent|spending|expenses?|kharcha|cost)\b')) {
+      if (_has(s, r'\b(?:spend|spent|spending|expenses?|cost)\b')) {
         return Intent.querySpending;
       }
       if (_has(s, r'\b(?:tasks?|pending|to do|todo|to dos)\b')) {
@@ -234,7 +227,7 @@ class CommandParser {
     if ((hasAmount &&
             _has(
               s,
-              r'\b(?:spent|paid|bought|spend|expense|gave|purchased|kharcha)\b',
+              r'\b(?:spent|paid|bought|spend|expense|gave|purchased)\b',
             )) ||
         spentVerb) {
       return Intent.expenseAdd;
@@ -284,6 +277,7 @@ class CommandParser {
         final t = TimeParser.resolve(m, now, bias: TimeBias.alarm);
         if (t == null || !t.hasTime || (!m.hasTime && m.part != null)) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question: m.part != null
                 ? 'What time in the ${m.part!.name} should the alarm ring?'
@@ -291,6 +285,7 @@ class CommandParser {
           );
         }
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CreateAlarm(
             at: t.at,
@@ -303,6 +298,7 @@ class CommandParser {
       case Intent.alarmCancel:
         if (_has(s, r'\ball\b')) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             command: const CancelAlarm(all: true),
           );
@@ -310,12 +306,14 @@ class CommandParser {
         final m = TimeParser.extract(s, bareForIsTime: true);
         if (m.hour == null) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question: 'Which alarm should I cancel?',
           );
         }
         final t = TimeParser.resolve(m, now, bias: TimeBias.alarm)!;
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CancelAlarm(hour: t.at.hour, minute: t.at.minute),
           assumptions: t.assumptions,
@@ -329,6 +327,7 @@ class CommandParser {
         );
         if (title.isEmpty) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question: 'What should I remind you about?',
           );
@@ -336,6 +335,7 @@ class CommandParser {
         final t = TimeParser.resolve(m, now);
         if (t == null) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question: 'When should I remind you to ${title.toLowerCase()}?',
           );
@@ -347,6 +347,7 @@ class CommandParser {
           assumptions.add('No time given: 9:00 AM');
           if (!at.isAfter(now)) {
             return ParsedCommand(
+              intent: intent,
               source: s,
               question:
                   'What time should I remind you to ${title.toLowerCase()}?',
@@ -354,6 +355,7 @@ class CommandParser {
           }
         }
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CreateReminder(title: title, at: at, repeat: t.repeat),
           assumptions: assumptions,
@@ -366,10 +368,15 @@ class CommandParser {
           r'(?:i need to|i have to|need to|have to|i must|i should|add (?:a )?task(?: to)?|todo|to do)',
         );
         if (title.isEmpty) {
-          return ParsedCommand(source: s, question: 'What is the task?');
+          return ParsedCommand(
+            intent: intent,
+            source: s,
+            question: 'What is the task?',
+          );
         }
         final t = TimeParser.resolve(m, now);
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CreateTask(
             title: title,
@@ -393,11 +400,13 @@ class CommandParser {
             );
         if (query.isEmpty) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question: 'Which task did you finish?',
           );
         }
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CompleteTask(query: query),
         );
@@ -411,12 +420,14 @@ class CommandParser {
         final t = TimeParser.resolve(m, now);
         if (t == null || !t.hasTime) {
           return ParsedCommand(
+            intent: intent,
             source: s,
             question:
                 'What time is the ${title.isEmpty ? 'event' : title.toLowerCase()}?',
           );
         }
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: CreateEvent(
             title: title.isEmpty ? 'Event' : title,
@@ -431,6 +442,7 @@ class CommandParser {
 
       case Intent.querySpending:
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: QuerySpending(
             range: _range(s, today, fallback: 'this month'),
@@ -440,18 +452,24 @@ class CommandParser {
 
       case Intent.queryPlan:
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: QueryPlan(range: _range(s, today, fallback: 'today')),
         );
 
       case Intent.queryTasks:
-        return ParsedCommand(source: s, command: const QueryPendingTasks());
+        return ParsedCommand(
+          intent: intent,
+          source: s,
+          command: const QueryPendingTasks(),
+        );
 
       case Intent.habitDone:
         final date = _has(s, r'\byesterday\b')
             ? today.subtract(const Duration(days: 1))
             : today;
         return ParsedCommand(
+          intent: intent,
           source: s,
           command: MarkHabitDone(
             habit: Vocabulary.match(Vocabulary.habits, s)!,
@@ -461,9 +479,9 @@ class CommandParser {
 
       case Intent.unknown:
         return ParsedCommand(
+          intent: intent,
           source: s,
-          question:
-              'I am not sure what to do with that. Can you say it another way?',
+          question: notUnderstood,
         );
     }
   }
@@ -484,6 +502,7 @@ class CommandParser {
         RegExp(_amount).firstMatch(rest);
     if (money == null) {
       return ParsedCommand(
+        intent: intent,
         source: s,
         question: isExpense
             ? 'How much did you spend?'
@@ -492,7 +511,11 @@ class CommandParser {
     }
     final value = double.parse(money.groupCount >= 1 ? money[1]! : money[0]!);
     if (value <= 0) {
-      return ParsedCommand(source: s, question: 'How much was it?');
+      return ParsedCommand(
+        intent: intent,
+        source: s,
+        question: 'How much was it?',
+      );
     }
 
     final assumptions = <String>[];
@@ -514,6 +537,7 @@ class CommandParser {
     if (category == 'Other') assumptions.add('Category: Other');
 
     return ParsedCommand(
+      intent: intent,
       source: s,
       command: AddTransaction(
         type: isExpense ? TransactionType.expense : TransactionType.income,

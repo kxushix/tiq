@@ -21,15 +21,12 @@ abstract final class Normalizer {
       (m) => '${m[1]} rupees',
     );
 
-    // Digit grouping: "20,000" / "1,50,000" → "20000" / "150000"
-    String prev;
-    do {
-      prev = s;
-      s = s.replaceAllMapped(
-        RegExp(r'(\d),(\d{2,3})\b'),
-        (m) => '${m[1]}${m[2]}',
-      );
-    } while (s != prev);
+    // Digit grouping, the whole number at once: international "10,000,000"
+    // and Indian "1,00,00,000" (pairs, then a last group of three) → digits.
+    s = s.replaceAllMapped(
+      RegExp(r'\b\d{1,3}(?:,\d{2})*(?:,\d{3})+\b'),
+      (m) => m[0]!.replaceAll(',', ''),
+    );
 
     // "6.30 pm" / "at 6.30" → "6:30"
     s = s.replaceAllMapped(
@@ -51,7 +48,6 @@ abstract final class Normalizer {
     s = _collapse(s);
 
     s = _replaceWords(s, _typos);
-    s = _replacePhrases(s, _hinglish);
     s = _numberWords(s);
 
     // Scales: "20k", "1.5 lakh", "2 crore"
@@ -71,10 +67,7 @@ abstract final class Normalizer {
     );
 
     // Money words after the number.
-    s = s.replaceAll(
-      RegExp(r'\b(rs|inr|bucks|rupee|rupay|rupaye|rupiya|rupiye)\b'),
-      'rupees',
-    );
+    s = s.replaceAll(RegExp(r'\b(rs|inr|bucks|rupee)\b'), 'rupees');
 
     // Time phrases.
     s = s.replaceAllMapped(
@@ -129,13 +122,6 @@ abstract final class Normalizer {
   static String _replaceWords(String s, Map<String, String> map) =>
       s.split(' ').map((w) => map[w] ?? w).join(' ');
 
-  static String _replacePhrases(String s, Map<String, String> map) {
-    for (final e in map.entries) {
-      s = s.replaceAll(RegExp('\\b${e.key}\\b'), e.value);
-    }
-    return _collapse(s);
-  }
-
   static const _contractions = {
     "i'm": 'i am',
     "i'll": 'i will',
@@ -175,37 +161,6 @@ abstract final class Normalizer {
     'groceryes': 'groceries',
     'travelling': 'travel',
     'traveling': 'travel',
-  };
-
-  /// Common Hindi/Hinglish words. Longest phrases first.
-  static const _hinglish = {
-    'alarm laga do': 'set alarm',
-    'alarm lagao': 'set alarm',
-    'alarm set karo': 'set alarm',
-    'alarm set kar do': 'set alarm',
-    'yaad dila dena': 'remind me',
-    'yaad dila do': 'remind me',
-    'yaad dilana': 'remind me',
-    'yaad dilao': 'remind me',
-    'kharch kiye': 'spent',
-    'kharch kiya': 'spent',
-    'kharcha kiya': 'spent',
-    'kharcha': 'spent',
-    'salary aayi': 'received salary',
-    'salary aaya': 'received salary',
-    'parso': 'day after tomorrow',
-    'kal subah': 'tomorrow morning',
-    'kal shaam': 'tomorrow evening',
-    'kal raat': 'tomorrow night',
-    'kal': 'tomorrow',
-    'aaj': 'today',
-    'subah': 'morning',
-    'shaam': 'evening',
-    'sham': 'evening',
-    'dopahar': 'afternoon',
-    'raat': 'night',
-    'baje': '',
-    'bajey': '',
   };
 
   static const _units = {
