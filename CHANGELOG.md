@@ -5,6 +5,8 @@ One entry per branch, newest first. Add yours before you ask to push.
 ## feat/design-tokens
 - One file for all colours, fonts and text styles: `lib/brand/tiq_theme.dart`. It replaces 22 inline text styles and 7 hard-coded greys. The look did not change.
 - `CLAUDE.md`: new "Decide together" rules. AI agents ask before every real decision and list the decisions they took alone.
+- `docs/improvements/design/`: 4 design plans (haptics, text scale cap, no Material tap effects, spring bottom sheet). Not yet applied to the app.
+- `.claude/skills/`: `flutter-improve-design` and `flutter-ui-essentials` skills, pinned in `skills-lock.json`.
 
 ## fix/single-splash-screen
 - One screen at launch: the native splash images are rendered from the `TiqLogo` painter, so they match the Flutter splash exactly. Android 12+ logo was 164.5 dp, now 168 dp.
