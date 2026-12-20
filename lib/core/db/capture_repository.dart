@@ -386,7 +386,7 @@ class CaptureRepository {
 }
 
 /// True when every word of [query] is a whole word of [title], ignoring
-/// case. Words are letters and digits in any script, so "राहुल" counts.
+/// case. Words are runs of letters and digits ("Rahul", "v2").
 @visibleForTesting
 bool wordsMatch(String query, String title) {
   final word = RegExp(r'[\p{L}\p{N}]+', unicode: true);

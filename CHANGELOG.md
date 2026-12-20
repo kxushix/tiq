@@ -8,7 +8,7 @@ One entry per branch, newest first. Add yours before you ask to push.
 - Strict schema: NOT NULL, CHECK (no blank text, amount > 0, `yyyy-MM-dd` days, RRULE, allowed enum values), UNIQUE, foreign keys on. Hard deletes.
 - Save in the voice sheet stores the capture and carries out each command in one transaction. Home shows the queue from the database, with what tiQ understood.
 - `ParsedCommand` has an `intent`, also when tiQ asks a question first.
-- English only: the Hinglish word list is removed. Indian English stays (₹, lakh, crore).
+- English only: the Hinglish word list is removed. Indian English stays (₹, lakh, crore). Speech recognition always uses `en-IN`, not the phone's language.
 - Fix: "1,00,00,000" was read as ₹100. Indian and international digit grouping now work for every size.
 - Fixes from `app-breaker`: "I finished the art" no longer completes "Start the gym plan" (whole words); `%`/`_` are not wildcards; no crash when Save returns after Home closed; emoji-only text asks a question; blank text with tabs/newlines and impossible days (2026-02-30) are refused.
 

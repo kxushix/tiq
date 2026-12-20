@@ -31,7 +31,7 @@ voice → tiq_speech (native) → VoiceCaptureCubit (pauses, VoiceGate, Endpoint
 
 ## Decisions
 - **The core works without an LLM.** The rule-based parser is deterministic and offline. An LLM can come later as an optional layer.
-- **English only.** No Hindi or Hinglish words, no Hindi script. Indian English stays: ₹, rupees, lakh, crore, 1,00,000.
+- **English only.** No Hindi or Hinglish words, no Hindi script. Indian English stays: ₹, rupees, lakh, crore, 1,00,000. The recogniser always listens in English (India) `en-IN` (`NativeSpeechService.english`), never the phone's language.
 - **Ask, do not guess.** When a required value is missing, tiQ asks a question. Each assumption it makes is shown to the user.
 - **Money in integer paise.** Repeats are stored as RRULE strings. All time logic takes an injected `now`.
 - **Android:** if the on-device recogniser stays silent for 3 s, tiQ falls back to the system recogniser. Samsung phones need this.

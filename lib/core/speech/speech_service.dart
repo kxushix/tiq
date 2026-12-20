@@ -41,7 +41,7 @@ abstract interface class SpeechService {
 class NativeSpeechService implements SpeechService {
   NativeSpeechService({
     TiqSpeech? speech,
-    this.localeId,
+    this.localeId = english,
     this.contextualPhrases = defaultPhrases,
     this.maxDuration = const Duration(seconds: 60),
   }) : _speech = speech ?? TiqSpeech();
@@ -65,8 +65,12 @@ class NativeSpeechService implements SpeechService {
 
   final TiqSpeech _speech;
 
-  /// BCP-47 tag such as "en-IN". Null uses the phone's language.
-  final String? localeId;
+  /// tiQ understands English only, so it never uses the phone's language:
+  /// a phone set to Hindi would otherwise get Hindi text back.
+  static const english = 'en-IN';
+
+  /// BCP-47 tag of the language to recognise. Always [english] in the app.
+  final String localeId;
 
   /// Names and terms to bias recognition towards (later: contact names).
   final List<String> contextualPhrases;
@@ -107,7 +111,7 @@ class NativeSpeechService implements SpeechService {
   Future<void> start() async {
     Log.d(
       'Speech',
-      'start(locale: ${localeId ?? 'system'}, max: ${maxDuration.inSeconds}s, ${contextualPhrases.length} hint phrases)',
+      'start(locale: $localeId, max: ${maxDuration.inSeconds}s, ${contextualPhrases.length} hint phrases)',
     );
     try {
       await _speech.start(
