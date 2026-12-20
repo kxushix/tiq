@@ -73,3 +73,6 @@ GoogleService-Info.plist
 *.gguf
 *.onnx
 *.tflite
+
+# Claude Code personal settings
+.claude/settings.local.json

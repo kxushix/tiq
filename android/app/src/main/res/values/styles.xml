@@ -5,6 +5,8 @@
         <!-- Show a splash screen on the activity. Automatically removed when
              the Flutter engine draws its first frame -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        <!-- Light status bar icons on the dark splash, same as in the app. -->
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">false</item>
@@ -17,6 +19,7 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- tiQ is dark only: the same ink as the splash and the first Flutter frame, so there is no white flash. -->
+        <item name="android:windowBackground">@color/tiq_ink</item>
     </style>
 </resources>

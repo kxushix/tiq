@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../brand/tiq_brand.dart';
+import '../brand/tiq_theme.dart';
 import '../features/voice_capture/presentation/voice_capture_sheet.dart';
 import '../core/logging/log.dart';
 
@@ -52,13 +53,9 @@ class _HomeScreenState extends State<HomeScreen> {
               _Tagline(compact: !empty),
               if (empty) ...[
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Catch the thought now. Act on it later.',
-                  style: TextStyle(
-                    color: TiqColors.muted,
-                    fontSize: 16,
-                    height: 1.4,
-                  ),
+                  style: TiqText.body.copyWith(color: TiqColors.muted),
                 ),
                 const Spacer(flex: 2),
                 const _EmptyQueue(),
@@ -74,12 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 68,
                 ),
               ),
-              const Center(
-                child: Text(
-                  'Tap to speak',
-                  style: TextStyle(color: TiqColors.muted, fontSize: 13),
-                ),
-              ),
+              const Center(child: Text('Tap to speak', style: TiqText.caption)),
             ],
           ),
         ),
@@ -99,13 +91,7 @@ class _Tagline extends StatelessWidget {
     return AnimatedDefaultTextStyle(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutCubic,
-      style: TextStyle(
-        color: TiqColors.paper,
-        fontSize: compact ? 30 : 52,
-        height: 1.02,
-        fontWeight: FontWeight.w800,
-        letterSpacing: compact ? -0.8 : -1.8,
-      ),
+      style: compact ? TiqText.displayCompact : TiqText.display,
       child: Text.rich(
         TextSpan(
           children: [
@@ -140,25 +126,18 @@ class _QueueList extends StatelessWidget {
           decoration: BoxDecoration(
             color: TiqColors.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFF242427)),
+            border: Border.all(color: TiqColors.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                item.text,
-                style: const TextStyle(
-                  color: TiqColors.paper,
-                  fontSize: 16,
-                  height: 1.4,
-                ),
-              ),
+              Text(item.text, style: TiqText.body),
               const SizedBox(height: 8),
               Text(
                 localizations.formatTimeOfDay(
                   TimeOfDay.fromDateTime(item.createdAt),
                 ),
-                style: const TextStyle(color: TiqColors.muted, fontSize: 12),
+                style: TiqText.footnote,
               ),
             ],
           ),
@@ -179,18 +158,13 @@ class _EmptyQueue extends StatelessWidget {
       decoration: BoxDecoration(
         color: TiqColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF242427)),
+        border: Border.all(color: TiqColors.line),
       ),
       child: const Row(
         children: [
           Icon(Icons.inbox_outlined, color: TiqColors.muted),
           SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              'Your queue is empty.',
-              style: TextStyle(color: TiqColors.paper, fontSize: 15),
-            ),
-          ),
+          Expanded(child: Text('Your queue is empty.', style: TiqText.callout)),
         ],
       ),
     );

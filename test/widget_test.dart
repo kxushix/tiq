@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tiq/brand/tiq_brand.dart';
+import 'package:tiq/brand/tiq_theme.dart';
 import 'package:tiq/core/speech/speech_service.dart';
 import 'package:tiq/main.dart';
 import 'package:tiq/screens/home_screen.dart';
