@@ -6,6 +6,23 @@
 /// commands.
 library;
 
+/// What the user asked for, known even when a question must come first.
+enum Intent {
+  alarmCreate,
+  alarmCancel,
+  reminderCreate,
+  taskCreate,
+  taskComplete,
+  eventCreate,
+  expenseAdd,
+  incomeAdd,
+  querySpending,
+  queryPlan,
+  queryTasks,
+  habitDone,
+  unknown,
+}
+
 enum TransactionType { expense, income }
 
 enum RecurrenceFrequency { daily, weekly, monthly }
@@ -161,11 +178,15 @@ final class MarkHabitDone extends Command {
 /// The result for one request inside what the user said.
 class ParsedCommand {
   const ParsedCommand({
+    required this.intent,
     required this.source,
     this.command,
     this.question,
     this.assumptions = const [],
   });
+
+  /// What the user asked for. Set also when [question] is asked first.
+  final Intent intent;
 
   /// The part of the user's text this came from.
   final String source;

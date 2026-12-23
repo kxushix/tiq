@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tiq/core/nlu/command.dart';
 import 'package:tiq/core/nlu/command_describer.dart';
 import 'package:tiq/core/nlu/command_parser.dart';
 
@@ -15,7 +16,6 @@ const golden = <String, List<String>>{
   'Wake me up at six thirty.': ['Alarm · Tomorrow 6:30 AM'],
   'Set an alarm for 5:45 every day.': ['Alarm · Tomorrow 5:45 AM · every day'],
   'Set a gym alarm for 6 am on Monday.': ['Alarm · Mon 21 Dec, 6:00 AM · Gym'],
-  'kal subah 7 baje alarm laga do': ['Alarm · Tomorrow 7:00 AM'],
   'Set an alarm.': ['? What time should the alarm ring?'],
   'Set an alarm for tomorrow morning.': [
     '? What time in the morning should the alarm ring?',
@@ -100,6 +100,18 @@ void main() {
 
   golden.forEach((text, expected) {
     test(text, () => expect(understand(text), expected));
+  });
+
+  test('intent is kept, also when tiQ asks a question first', () {
+    Iterable<Intent> intents(String text) =>
+        parser.parse(text, now: now).map((p) => p.intent);
+    expect(intents('Remind me to call mom.'), [Intent.reminderCreate]);
+    expect(intents('Set an alarm.'), [Intent.alarmCreate]);
+    expect(intents('I spent 250 on lunch and remind me to call Rahul at 10'), [
+      Intent.expenseAdd,
+      Intent.reminderCreate,
+    ]);
+    expect(intents('How much did I spend this month?'), [Intent.querySpending]);
   });
 
   test('accuracy report', () {

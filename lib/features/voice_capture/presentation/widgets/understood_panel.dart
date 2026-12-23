@@ -65,7 +65,7 @@ class _Line extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              isQuestion ? Icons.help_outline : iconFor(command),
+              isQuestion ? Icons.help_outline : commandIcon(command),
               size: 18,
               color: isQuestion ? TiqColors.red : TiqColors.paper,
             ),
@@ -93,15 +93,16 @@ class _Line extends StatelessWidget {
       ),
     );
   }
-
-  static IconData iconFor(Command c) => switch (c) {
-    CreateAlarm() || CancelAlarm() => Icons.alarm,
-    CreateReminder() => Icons.notifications_none,
-    CreateTask() ||
-    CompleteTask() ||
-    QueryPendingTasks() => Icons.check_circle_outline,
-    CreateEvent() || QueryPlan() => Icons.event_outlined,
-    AddTransaction() || QuerySpending() => Icons.currency_rupee,
-    MarkHabitDone() => Icons.local_fire_department_outlined,
-  };
 }
+
+/// The icon for a kind of command. Shared by every list of commands.
+IconData commandIcon(Command c) => switch (c) {
+  CreateAlarm() || CancelAlarm() => Icons.alarm,
+  CreateReminder() => Icons.notifications_none,
+  CreateTask() ||
+  CompleteTask() ||
+  QueryPendingTasks() => Icons.check_circle_outline,
+  CreateEvent() || QueryPlan() => Icons.event_outlined,
+  AddTransaction() || QuerySpending() => Icons.currency_rupee,
+  MarkHabitDone() => Icons.local_fire_department_outlined,
+};

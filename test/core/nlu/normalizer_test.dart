@@ -21,6 +21,16 @@ void main() {
       expect(n('Rs. 1,50,000'), '150000 rupees');
       expect(n('₹250 on lunch'), '250 rupees on lunch');
       expect(n('250 rs'), '250 rupees');
+      // Indian and international grouping, every size.
+      expect(n('1,000'), '1000');
+      expect(n('20,000'), '20000');
+      expect(n('10,00,000'), '1000000');
+      expect(n('1,00,00,000'), '10000000');
+      expect(n('12,34,56,789'), '123456789');
+      expect(n('10,000,000'), '10000000');
+      expect(n('1,234,567'), '1234567');
+      // Not a grouped number: a list stays a list.
+      expect(n('1,2 and 3'), '1 2 and 3');
     });
   });
 
@@ -45,10 +55,5 @@ void main() {
       'set an alarm for tomorrow',
     );
     expect(n("um I'm done, uh"), 'i am done');
-  });
-
-  test('Hinglish words', () {
-    expect(n('kal subah 7 baje alarm laga do'), 'tomorrow morning 7 set alarm');
-    expect(n('aaj 500 kharcha kiya'), 'today 500 spent');
   });
 }
